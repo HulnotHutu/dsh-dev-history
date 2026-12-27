@@ -367,6 +367,62 @@
      "gloss": "实验包命名去掉 experimental 前缀，迁入产品分组时无需重命名和改导入。"
     }
    ]
+  },
+  {
+   "key": "2026-12",
+   "name": "会话数据定界",
+   "para": "Session 数据成为服务，是这一阶段的轴心。SessionData 持有 Event Log 与 State Map，Projection 只产出视图，构造消费 Session 数据；环境 profile 与独立搜索围绕数据定义边界，允许执行主机把边界落到调度。worktree 收回起始流程并拒绝为 checkout 中的 Session 选主机，所有权边界随之清晰。辅助模型、压缩阈值与请求结束事件收紧模型调用和循环语义。",
+   "note": "",
+   "items": [
+    {
+     "slug": "agent-request-finish-event",
+     "gloss": "每次模型请求尝试结束走同一循环事件"
+    },
+    {
+     "slug": "auxiliary-models",
+     "gloss": "各任务独立选模型，共用辅助默认值"
+    },
+    {
+     "slug": "compaction-trigger-without-output-reservation",
+     "gloss": "压缩阈值不扣除输出预留"
+    },
+    {
+     "slug": "exec-host-connection-progress",
+     "gloss": "执行主机连接进度成为可见状态"
+    },
+    {
+     "slug": "forge-domain-sub-services",
+     "gloss": "Forge 按领域拆分子服务"
+    },
+    {
+     "slug": "session-allowed-execution-hosts",
+     "gloss": "限定 Session 可使用的执行主机"
+    },
+    {
+     "slug": "session-construction-over-data",
+     "gloss": "Session 构造消费数据而非反向依赖"
+    },
+    {
+     "slug": "session-data-service",
+     "gloss": "Session 数据作为服务，请求状态定义其上"
+    },
+    {
+     "slug": "session-environment-profiles",
+     "gloss": "会话跟随已保存环境，工作区按 id 分组"
+    },
+    {
+     "slug": "session-state-ownership",
+     "gloss": "SessionData 持有事件日志与状态映射"
+    },
+    {
+     "slug": "standalone-session-search-service",
+     "gloss": "会话全文搜索独立成服务"
+    },
+    {
+     "slug": "worktree-owns-execution-host-refusal",
+     "gloss": "worktree 拒绝 checkout 内会话选主机"
+    }
+   ]
   }
  ],
  "regions": [
