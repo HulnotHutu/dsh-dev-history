@@ -1,0 +1,96 @@
+{
+ "noteId": "2026-12-19-agent-request-finish-event",
+ "slug": "agent-request-finish-event",
+ "date": "2026-12-19",
+ "status": "i",
+ "category": "architecture",
+ "lifecycle": "implemented",
+ "title": "每次结束的模型请求尝试都走同一个 loop 事件",
+ "createdAt": "2026-12-27T15:07:17Z",
+ "why": "原先 loop 只在 error 和 aborted 两种结束原因下把尝试交给插件。其他结束原因的尝试在插件处理前就追加为 assistant/message，而这条消息无法撤回。上下文压缩想丢弃截断回复，此前只能包装 llm/stream 伪造失败分片，日志还记下一次提供方并未报告的失败。",
+ "goal": "目标是插件无需包装 llm/stream，就能识别并丢弃任意一次已结束的尝试，并在确认后重发该步骤的请求。",
+ "idea": "核心是让 loop 对每次结束的尝试只派发一个事件 agent/request-finish，payload 带上结束原因，监听器据此决定继续、重试或委派给下一个监听器。失败尝试在派发前写入日志，其他尝试在派发后写入，监听器因此能在消息定稿前改变其类型并触发重发。重试动作还可附带一段在写日志之后、重发之前运行的回调。",
+ "steps": [
+  {
+   "label": "失败尝试先写日志",
+   "text": "请求以 error 或 aborted 结束时，loop 先把它写入日志，记为 assistant/attempt，再把它当成一种结束原因派发。默认动作是让该步骤以这次失败结束。"
+  },
+  {
+   "label": "统一事件派发",
+   "text": "loop 对每一次结束的尝试都派发 agent/request-finish 事件，payload 带上这次的结束原因。payload 还给出调用配置、输出上限、尝试 id 与用量，供监听器判断。"
+  },
+  {
+   "label": "监听器判断原因",
+   "text": "监听器先看 reason.kind，只处理自己负责的结束原因，其余情况调用 next() 交给后面的监听器，避免误接成功的请求。"
+  },
+  {
+   "label": "非失败尝试定稿",
+   "text": "对未失败的尝试，日志要等监听器决定之后才写。默认记为 assistant/message，返回 retry 时改记 assistant/attempt 并重发该步骤的请求。"
+  },
+  {
+   "label": "重发前回调",
+   "text": "动作若带 beforeResend，loop 先把被丢弃的尝试写入日志，等回调完成，再重发请求。回调 reject 时，这一轮直接失败。"
+  },
+  {
+   "label": "取消与异常收尾",
+   "text": "监听器运行期间轮次被取消时，该尝试的文本与推理仍保留为一条中断的 assistant/message。监听器抛出错误时，该尝试记为 assistant/attempt，轮次以该错误失败。"
+  },
+  {
+   "label": "插件按需接入",
+   "text": "原有的 request-error 事件与其动作类型被删除，处理器统一改用新的动作类型。重试和图片卸载插件只处理失败，压缩插件另外处理输出上限处被截断的尝试。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "截断的回复无法撤回",
+   "reason": "非失败尝试的写日志动作被推迟到派发之后，监听器在消息定为 assistant/message 之前还能返回 retry，loop 把它改记为 assistant/attempt 并重发，截断的回复不会先进入上下文。"
+  },
+  {
+   "problem": "监听器可能误重发成功请求",
+   "reason": "事件由每次结束的尝试触发，所以监听器必须先读 reason.kind 才决定是否返回 retry；不处理的结束原因用 next() 委派出去，成功结束的请求不会被反复重发。"
+  },
+  {
+   "problem": "日志顺序与压缩时机错位",
+   "reason": "压缩这类要改上下文的工作放进 beforeResend，在尝试写入日志之后才运行，日志顺序与实际请求顺序一致，按顺序读日志的回放与压力采样不会把它当成压缩后的请求。"
+  },
+  {
+   "problem": "包装流事件会留下虚假失败",
+   "reason": "插件直接对真实的结束原因返回重试动作，不必把结束分片改写成一次提供方从未报告的失败，日志里只出现实际发生过的尝试及其用量。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "监听器须先查结束原因",
+   "text": "事件现在对每次结束的尝试都触发，监听器若无条件返回 retry 会不停重发成功的请求，迁移时要逐个按 reason.kind 改写，做法见升级指南。"
+  },
+  {
+   "title": "重试要结算实时流",
+   "text": "监听器对未失败尝试的处理发生在写日志之前，此时客户端仍在显示这次尝试的实时流。重试会以 assistant/attempt 结算，客户端据此移除实时行。"
+  },
+  {
+   "title": "丢弃尝试的用量难汇总",
+   "text": "Session 日志不记录请求发出时刻，被丢弃尝试的用量也只记在该尝试的流里，事后统计仍要依赖 payload 给出的起止时刻与用量。"
+  }
+ ],
+ "context_link": "这篇决策只定下统一的结束事件与动作类型的思路，字段与类型的正式约定记在核心子系统页面，供外围插件对照实现。重试插件、图片卸载插件与上下文压缩插件在这份约定上按各自关心的结束原因注册，迁移写法留给升级指南。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "agent-request-finish-event",
+   "id": "2026-12-19-agent-request-finish-event",
+   "title": "每次结束的模型请求尝试都走同一个 loop 事件",
+   "date": "2026-12-19",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-19-agent-request-finish-event.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "dfed11032d40",
+   "chars": 2280
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 25,
+  "verified": 25
+ }
+}

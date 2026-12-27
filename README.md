@@ -33,7 +33,8 @@
 
 - [docs/pipeline.md](docs/pipeline.md) —— 数据流水线与契约：extract/build 的字段表、四个运行时全局、前端 api 对象；
 - [docs/ai-layer.md](docs/ai-layer.md) —— AI 叙事层：生成单元与语料、模式与人工闸门、并发模型、接口与配置；
-- [docs/deployment.md](docs/deployment.md) —— 部署与同步：gh-pages 发布通道、sync.yml 每日同步、手动发布。
+- [docs/deployment.md](docs/deployment.md) —— 部署与同步：gh-pages 发布通道、sync.yml 每日同步、手动发布；
+- [docs/cross-reference.md](docs/cross-reference.md) —— 决策笔记交叉引用方法论：节点/边模型、判定漏斗、对账门禁、受控选文与工具用法。
 
 ## 数据口径
 

@@ -1,7 +1,8 @@
 name: sync
 # 每日从 dsh 上游拉取笔记，增量提取、构建并重发站点。
-# AI 叙事起草使用 DeepSeek 官方 API，需要仓库 Secrets：DEEPSEEK_API_KEY；
+# AI 叙事与新增决策解读使用 DeepSeek 官方 API，需要仓库 Secrets：DEEPSEEK_API_KEY；
 # 未配置 Secret 时自动跳过 AI 步骤，账簿数据与站点仍然照常更新。
+# 交叉引用图与解读步骤均为 continue-on-error，脚本内单篇失败也只记警告并保留历史存档，不阻断数据同步与发布。
 on:
   schedule:
     - cron: '0 21 * * *'   # UTC 21:00 = 北京时间每日 05:00
@@ -48,8 +49,20 @@ jobs:
             echo "上游有更新"
           fi
 
-      - name: 构建
+      - name: 更新笔记交叉引用图
         if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        run: python3 -B tools/notes_graph.py
+
+      - name: 自动解读新增决策并存档（不覆盖历史）
+        id: interp
+        # 每日定时任务即使上游无新数据也运行，以便补跑之前失败/溢出的待重试篇目
+        if: (steps.diff.outputs.changed == 'true' || github.event_name == 'schedule') && env.DEEPSEEK_API_KEY != ''
+        continue-on-error: true
+        run: python3 -B tools/interpret.py --auto
+
+      - name: 构建
+        if: steps.diff.outputs.changed == 'true' || steps.interp.outputs.produced == 'true'
         run: python3 tools/build.py
 
       - name: AI 起草叙事并合入新月份
@@ -64,16 +77,20 @@ jobs:
           fi
 
       - name: 提交数据与站点
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.changed == 'true' || steps.interp.outputs.produced == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "sync: 上游笔记更新 $(date -u +%F)"
-          git push origin main
+          if git diff --cached --quiet; then
+            echo "无文件差异，跳过空提交"
+          else
+            git commit -m "sync: 上游笔记更新 $(date -u +%F)"
+            git push origin main
+          fi
 
       - name: 发布 gh-pages
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.changed == 'true' || steps.interp.outputs.produced == 'true'
         env:
           REPO: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
         run: |

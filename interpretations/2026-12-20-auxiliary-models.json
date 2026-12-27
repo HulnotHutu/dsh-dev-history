@@ -1,0 +1,171 @@
+{
+ "slug": "auxiliary-models",
+ "date": "2026-12-20",
+ "status": "i",
+ "title": "各项任务独立选用模型并共用一个辅助模型默认值",
+ "rel_slugs": [
+  "deepseek-request-authentication",
+  "auto-review",
+  "account-provider-signout"
+ ],
+ "why": "用户要让重复的后台请求共用成本较低的模型，但改动这个共用模型时，不能连带改掉已授权工具调用所用的模型。标题、翻译和自动审查对模型的要求各不相同，而配置补丁替换整行，按插件实例分别设置又会在切换标题策略后丢掉用户选择。",
+ "goal": "每项任务都能声明自己默认用主模型还是共用辅助模型，改动共用模型时其他任务的原选择保持不变，自动审查这类授予完全访问的任务默认跟随主模型。",
+ "idea": "设计以稳定的任务名称作为配置单位：调用方声明任务名，服务按任务名保存覆盖项，共用默认值只在该任务未覆盖时生效；每项任务各占一条带固定前缀的偏好行，整行替换的配置补丁因此互不干扰。自动模式先取登录账号 Flash，再取 API 密钥 Flash，槽位返回路由与配置函数，准备请求的时机由调用方决定。",
+ "steps": [
+  {
+   "label": "声明任务与默认来源",
+   "text": "每个调用方声明一个稳定的任务名称，并说明该任务默认用主模型还是共用的辅助模型。服务按任务名称保存用户的覆盖项，后续只认这个名字，不再关心声明来自哪个插件。"
+  },
+  {
+   "label": "独立偏好行绑定",
+   "text": "每项任务占一条独立偏好行，用强制的 auxiliary-model- 前缀把行关联到稳定的任务 ID。配置补丁替换的是整行，分开的行让一个组合包的翻译设置不会覆盖另一个组合包的标题设置。"
+  },
+  {
+   "label": "组合包提供偏好行",
+   "text": "基础组合包为四个内置任务各准备一条偏好行，第三方组合包要自己提供对应行。相同声明共用一个列表项，直到最后一个声明方卸载才移除，后装的组合包因此能加入而不打乱已有设置。"
+  },
+  {
+   "label": "自动模式挑选模型",
+   "text": "任务没有覆盖项时按默认来源取模型：自动模式先取登录账号的 Flash，再取 API 密钥的 Flash。常规后台任务因此落到低成本模型，自动审查这类任务请求的仍是主模型。"
+  },
+  {
+   "label": "槽位解析与请求准备",
+   "text": "任务通过槽位取得所选路由和 ConfigureCall 函数，即用于配置这次调用的标准函数，何时准备请求由调用方决定。翻译可以先用缓存命中跳过请求，标题与时间线则在需要时再让模型服务准备调用。"
+  },
+  {
+   "label": "共用推理等级",
+   "text": "标题和翻译只要求模型支持的最低推理等级，以保留输出预算，也避免共用等级变化让已保存的译文失效。时间线和自动审查可以继承共用的推理等级。"
+  },
+  {
+   "label": "发送前校验并失败",
+   "text": "模型服务在发送前检查任务明确指定的推理等级是否被所选模型支持，不支持就直接失败。适配器返回错误时同样停止本次操作，不换账号重试，因为换账号会改变接收输入和付费的主体。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "改共用模型会波及工具调用模型",
+   "reason": "共用默认值只在任务没有覆盖项时生效，已声明默认用主模型的任务不受影响，用户对单项任务的覆盖也独立保存。改一次共用模型只改变仍引用它的后台任务，工具调用所用的模型保持不变。"
+  },
+  {
+   "problem": "整行替换让组合包互相覆盖",
+   "reason": "配置补丁替换的是整行，把每项任务拆到各自带前缀的偏好行，补丁的作用范围就收在原行内。相同声明共用列表项并由最后一个声明方卸载时才移除，组合包之间的先来后到不会互相抹掉设置。"
+  },
+  {
+   "problem": "风险任务跟着省钱模型走",
+   "reason": "自动审查能授予完全访问，所以它的默认来源被设为主模型，而标题、翻译这类只产出文本的任务默认走共用的低成本模型。默认值按任务的风险性质分开，用户不必逐项配置也能得到安全的组合。"
+  },
+  {
+   "problem": "调用方被统一时机绑住",
+   "reason": "槽位只返回路由与配置函数，不替调用方立即准备请求。需要先查缓存的翻译可以跳过命中项，只把未命中的交给模型；准备请求的时机回到掌握业务信息的一方，模型选择与请求流程可以各自处理。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "按插件实例设置落选",
+   "text": "按插件实例分别设置能为同一任务指定不同策略，但切换标题策略后用户要重新设置同一项偏好。共用一个默认值加直接覆盖满足现有调用方，也免去用户自定义模型引用要处理的循环引用、删除与目标缺失。"
+  },
+  {
+   "title": "自动选择的接收方变化",
+   "text": "自动选出的低成本模型可能不在主模型提供方那里，时间线历史因此可能发给主模型提供方以外的提供方。需要固定接收方时，用户只能显式指定具体模型，自动模式的便利要让位。"
+  },
+  {
+   "title": "任务名称必须稳定",
+   "text": "任务名称一旦被用户覆盖项引用就不能随意改动，停用内置任务插件后偏好行仍挂载。第三方偏好行的配置补丁只在该行存在且启用时生效，改名或删除会让已保存的覆盖失去归属，需要谨慎处理。"
+  }
+ ],
+ "context_link": "本篇只决定从模型目录里挑哪个模型，所选路由的凭据仍由 DeepSeek 请求认证控制。Auto review 通过槽位解析取得审查任务的路由与配置函数，再交给模型服务准备调用，并默认沿用会话请求配置里记录的主模型。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "auxiliary-models",
+   "id": "2026-12-20-auxiliary-models",
+   "title": "各项任务独立选用模型并共用一个辅助模型默认值",
+   "date": "2026-12-20",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-20-auxiliary-models.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "974dd3340601",
+   "chars": 1029
+  },
+  {
+   "doc_id": "D1",
+   "slug": "deepseek-request-authentication",
+   "id": "2026-11-10-deepseek-request-authentication",
+   "title": "DeepSeek request authentication - one service releases the API key or the account sign-in to every DeepSeek consumer",
+   "date": "2026-11-10",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-11-10-deepseek-request-authentication.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "e4236ed583ca",
+   "chars": 7922
+  },
+  {
+   "doc_id": "D2",
+   "slug": "auto-review",
+   "id": "2026-08-28-auto-review",
+   "title": "每次工具调用前的实验性 Auto review",
+   "date": "2026-08-28",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-08-28-auto-review.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "190a368a2b86",
+   "chars": 6583
+  },
+  {
+   "doc_id": "D3",
+   "slug": "account-provider-signout",
+   "id": "2026-09-17-account-provider-signout",
+   "title": "账号提供方与当前请求取消",
+   "date": "2026-09-17",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-09-17-account-provider-signout.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "11cdf6ea6b15",
+   "chars": 1140
+  },
+  {
+   "doc_id": "D4",
+   "slug": "auto-review-user-approval-fallback",
+   "id": "2026-09-24-auto-review-user-approval-fallback",
+   "title": "Auto review 拒绝后请求用户审批",
+   "date": "2026-09-24",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-09-24-auto-review-user-approval-fallback.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "b9d21ffa30d6",
+   "chars": 1747
+  },
+  {
+   "doc_id": "D5",
+   "slug": "headless-auto-review",
+   "id": "2026-10-18-headless-auto-review",
+   "title": "Headless 调用者对 Auto review 的授权",
+   "date": "2026-10-18",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-10-18-headless-auto-review.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "d906fec988bd",
+   "chars": 1623
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 26,
+  "verified": 26
+ },
+ "noteId": "2026-12-20-auxiliary-models",
+ "category": "architecture",
+ "lifecycle": "implemented",
+ "createdAt": "2026-12-27T15:02:00Z"
+}

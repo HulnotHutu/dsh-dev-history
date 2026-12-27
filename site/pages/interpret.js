@@ -1,5 +1,5 @@
-/* 「解读」独立页（#/interpret）：最新一篇决策的模型解读稿。
-   数据来自 content/narrative.json 的 site['最新解读']（由 tools/interpret.py 生成），UI 标签来自 static.json。 */
+/* 「解读」独立页（#/interpret）：只展示当前最新的一篇决策解读。
+   数据来自 content/narrative.json 的 site['最新解读']（由 tools/interpret.py 从项目内部 interpretations/ 存档中选出最新一篇写入）。 */
 (function () {
   'use strict';
   window.DSH_ARCH.pages.register('interpret', {
@@ -15,12 +15,14 @@
           return '<li><span class="pt-label">' + api.esc(x[labelKey]) + '</span><span class="pt-text">' + api.esc(x[textKey]) + '</span></li>';
         }).join('') + '</ul>';
       }
-      var relLinks = (it.rel_slugs || []).filter(function (slug) {
-        return slug !== it.slug && (api.zh[slug] || api.data.notes.some(function (n) { return n.n === slug; }));
-      }).map(function (slug) {
-        var title = ((api.zh[slug] && api.zh[slug].t) || slug).replace(/`/g, '');
-        return '<a href="#/ledger?q=' + encodeURIComponent(slug) + '">' + api.esc(title) + '</a>';
-      }).join(' · ');
+      var srcList = (it.sources || []).map(function (s) {
+        var isArch = !s.category || s.category === 'architecture';
+        var href = isArch ? ('#/ledger?q=' + encodeURIComponent(s.slug))
+          : ('https://github.com/deepseek-ai/deepseek-harness/blob/master/' + (s.path || ''));
+        return '<li><a href="' + api.esc(href) + '"' + (isArch ? '' : ' target="_blank" rel="noopener"') + '>' + api.esc(s.title) + '</a>' +
+          '<span class="src-rel">' + api.esc(s.date) + ' · ' + api.esc(s.category || '') + ' · ' + api.esc(s.relation) + '</span></li>';
+      }).join('');
+      var stats = it.evidence_stats || {};
 
       root.innerHTML =
         '<section class="interpret">' +
@@ -39,8 +41,11 @@
         '<h3 class="interp-sub">' + api.esc(S['解读-原理']) + '</h3>' + rows(it.why_it_works, 'problem', 'reason') +
         '<h3 class="interp-sub">' + api.esc(S['解读-取舍']) + '</h3>' + rows(it.tradeoffs, 'title', 'text') +
         '<h3 class="interp-sub">' + api.esc(S['解读-关联']) + '</h3><p class="interp-para">' + api.esc(it.context_link) + '</p>' +
-        (relLinks ? '<p class="small muted interp-rel">' + relLinks + '</p>' : '') +
         '<p class="interp-link"><a href="#/ledger?q=' + encodeURIComponent(it.slug) + '">' + api.esc(S['解读-原文链接']) + '</a></p>' +
+        (srcList ? '<details class="interp-sources"><summary>' + api.esc(S['解读-来源标题']) +
+          '（' + (it.sources || []).length + '）</summary>' +
+          (stats.verified ? '<p class="small muted">' + api.esc(api.fill(S['解读-核验说明'], { verified: stats.verified, extracted: stats.extracted })) + '</p>' : '') +
+          '<ul class="src-list">' + srcList + '</ul></details>' : '') +
         '</section>';
     }
   });
