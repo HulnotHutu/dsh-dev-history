@@ -36,8 +36,8 @@
       var themes = (S['近期-主题'] || []).map(function (t) {
         return { name: t.name, re: new RegExp(t.match, 'i') };
       });
-      var fallbackTheme = S['近期-未归类'] || '未归类';
-      var newPrefix = S['近期-新方向'] || '新方向 · ';
+      var fallbackTheme = S['近期-未归类'] || '';
+      var newPrefix = S['近期-新方向'] || '';
       var items = api.data.notes.filter(function (x) { return x.d >= d30; })
         .map(function (x) {
           var zt = (api.zh[x.n] || {}).t || x.t || x.n;
@@ -71,13 +71,13 @@
           '<div class="pulse-band">' +
           '<div class="hero"><b data-log="' + esc(M.remoteHeadLog || S['近期-提交缺省']) + '">' + M.remoteHead + '</b><span>' + esc(S['近期-最新提交']) + '</span></div>' +
           '<div><b>' + M.last + '</b><span>' + esc(S['近期-最新决策']) + '</span></div>' +
-          '<div><b>' + vals.w14 + ' 篇</b><span>' + esc(S['近期-近14天']) + '（上期 ' + vals.prev14 + '）</span></div>' +
-          '<div><b>' + vals.seal14 + ' 篇</b><span>' + esc(S['近期-封存14']) + '</span></div>' +
+          '<div><b>' + vals.w14 + S['篇'] + '</b><span>' + esc(S['近期-近14天']) + esc(fill(S['近期-上期'])) + '</span></div>' +
+          '<div><b>' + vals.seal14 + S['篇'] + '</b><span>' + esc(S['近期-封存14']) + '</span></div>' +
           '</div>' +
           '<p class="small muted">' + esc(fill(C['近期-按天说明'])) + '</p>' +
           '<h2>' + esc(S['近期-最近决策']) + '</h2>';
         Object.keys(byDay).sort().reverse().forEach(function (d) {
-          html += '<h3 class="day">' + d + ' <span class="n">' + byDay[d].length + ' 篇</span></h3><ul class="feed">' +
+          html += '<h3 class="day">' + d + ' <span class="n">' + byDay[d].length + ' ' + esc(S['篇']) + '</span></h3><ul class="feed">' +
             byDay[d].map(row).join('') + '</ul>';
         });
         return html;
@@ -96,7 +96,7 @@
             return '<li>' + it.d.slice(5) + ' <a href="#/ledger?q=' + encodeURIComponent(it.n) + '">' + esc(it.t) + '</a></li>';
           }).join('');
           html += '<section class="digest"><header><span class="dn">' + esc(k) + '</span>' +
-            '<span class="dc">' + list.length + ' 篇</span></header>' +
+            '<span class="dc">' + list.length + ' ' + esc(S['篇']) + '</span></header>' +
             '<ul class="latest3">' + recent3 + '</ul></section>';
         });
         return html;
@@ -112,16 +112,17 @@
         var chips = Object.keys(th).sort(function (a, b) { return th[b] - th[a]; })
           .map(function (t) { return '<span class="chip">' + esc(t) + ' <b>' + th[t] + '</b></span>'; }).join('');
         var added = items.filter(function (it) { return it.d >= d14; }).slice(0, 8)
-          .map(function (it) { return '<li>' + it.d.slice(5) + ' ' + row(it) + '</li>'; }).join('');
+          .map(row).join('');
+        vals.delta = (delta >= 0 ? '+' : '') + delta;
+        vals.pct = (pct >= 0 ? '+' : '') + pct;
         return '<h2>' + esc(fill(S['近期-看点'])) + '</h2>' +
-          '<div class="delta-band"><b>' + vals.w14 + ' 篇</b><span>本期新增，环比 ' +
-          (delta >= 0 ? '+' : '') + delta + '（' + (pct >= 0 ? '+' : '') + pct + '%）</span>' +
-          '<b>' + vals.seal14 + ' 篇</b><span>' + esc(S['近期-封存14']) + '</span></div>' +
+          '<div class="delta-band"><b>' + vals.w14 + ' ' + esc(S['篇']) + '</b><span>' + esc(fill(S['近期-环比句'])) + '</span>' +
+          '<b>' + vals.seal14 + ' ' + esc(S['篇']) + '</b><span>' + esc(S['近期-封存14']) + '</span></div>' +
           '<h3>' + esc(S['近期-主题分布']) + '</h3><p class="chips">' + chips + '</p>' +
           '<h3>' + esc(S['近期-新增决策']) + '</h3><ul class="feed">' + added + '</ul>' +
           '<p class="small muted">' + esc(C['近期-完整清单']) + '</p>';
       }
-      var toggle = '<nav class="recent-toggle" aria-label="近期视图">' + views.map(function (x) {
+      var toggle = '<nav class="recent-toggle" aria-label="' + esc(S['近期-视图标签']) + '">' + views.map(function (x) {
         return '<button type="button" aria-pressed="' + (x.v === v) + '" data-v="' + x.v + '">' + esc(x['名称']) + '</button>';
       }).join('') + '</nav>';
       root.innerHTML = toggle + (v === 'B' ? bodyB() : v === 'C' ? bodyC() : bodyA());

@@ -8,9 +8,9 @@
       var bm = api.byMonth();
       var strip = Object.keys(bm).sort().map(function (k) {
         var ph = api.phaseOf(k) || { name: '', para: [] };
-        return '<a href="#/phases?m=' + k + '"><span class="m">' + api.monthKey(k) + ' · ' + ph.name +
-          '</span><span class="c">' + api.fill(S['总览-月卡计数'], { n: bm[k].length }) + '</span>' +
-          '<span class="p">' + ph.para + '</span></a>';
+        return '<a href="#/phases?m=' + k + '"><span class="mcol"><span class="m">' + api.monthKey(k) + ' · ' + ph.name +
+          '</span><span class="c">' + api.fill(S['总览-月卡计数'], { n: bm[k].length }) + '</span></span>' +
+          '<span class="p" title="' + api.esc(ph.para) + '">' + api.esc(ph.para) + '</span></a>';
       }).join('');
       var sweepText = M.sweeps.map(function (s) { return api.fill(S['总览-扫除长'], { d: s.date.slice(5), count: s.count }); }).join('、');
       root.innerHTML =
@@ -38,7 +38,7 @@
     var S = api.static;
     var titles = {};
     api.data.notes.forEach(function (x) {
-      titles[x.n] = (api.zh[x.n] && api.zh[x.n].t) || x.t || x.n;
+      titles[x.n] = ((api.zh[x.n] && api.zh[x.n].t) || x.t || x.n).replace(/`/g, '');
     });
     var counts = api.refCounts();
     var top = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 12);
@@ -48,7 +48,7 @@
     }).join('');
     return '<section><h2>' + api.esc(S['总览-地基']) + '</h2>' +
       '<p class="small muted">' + api.esc(api.fill(api.site['地基说明'] || '')) + '</p>' +
-      '<ol class="founds">' + items + '</ol></section>';
+      '<ul class="founds">' + items + '</ul></section>';
   }
 
   function drawCadence(fig, api) {
@@ -113,9 +113,10 @@
         var label = w >= 500
           ? api.fill(S['总览-扫除长'], { d: sw.date.slice(5), count: sw.count })
           : api.fill(S['总览-扫除短'], { count: sw.count });
-        var cx = ((idx + 0.5) * w / n).toFixed(1);
+        var nearEnd = idx >= n - 4;
+        var cx = (nearEnd ? ((idx + 1) * w / n) : ((idx + 0.5) * w / n)).toFixed(1);
         var y = (topPad + laneH + laneGap + laneH - (weeks[idx].s / (MAXS || 1)) * laneH - 6).toFixed(1);
-        s += '<text class="sweep" x="' + cx + '" y="' + y + '" text-anchor="middle">' + label + '</text>';
+        s += '<text class="sweep" x="' + cx + '" y="' + y + '" text-anchor="' + (nearEnd ? 'end' : 'middle') + '">' + label + '</text>';
       });
       months.forEach(function (m) {
         var x = Math.min(w - 26, Math.max(0, m[1] / totalDays * w)).toFixed(1);

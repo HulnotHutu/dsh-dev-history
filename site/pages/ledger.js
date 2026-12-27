@@ -60,6 +60,17 @@
         var q0 = root.querySelector('#ledger-q');
         q0.value = api.data.presetQuery;
         q0.dispatchEvent(new Event('input', { bubbles: true }));
+        var visible = Array.prototype.filter.call(list.querySelectorAll('.rowd'), function (r) { return !r.hidden; });
+        var exact = visible.filter(function (r) { return r.getAttribute('data-slug') === api.data.presetQuery; });
+        var target = exact[0] || (visible.length === 1 ? visible[0] : null);
+        if (target) {
+          target.open = true;
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              target.scrollIntoView({ behavior: 'auto', block: 'start' });
+            });
+          });
+        }
       }
 
       function updateCount(q) {
@@ -77,10 +88,11 @@
     var hay = (x.t + ' ' + x.n + ' ' + x.d + ' ' + (x.p || '') + ' ' + (x.dc || '') + ' ' + (x.cs || '')).toLowerCase();
     if (zh) hay += (' ' + (zh.t || '') + ' ' + zh.p + ' ' + zh.dc + ' ' + zh.cs).toLowerCase();
     det.setAttribute('data-hay', hay.replace(/\s+/g, ' '));
+    det.setAttribute('data-slug', x.n);
     det.innerHTML =
       '<summary><span class="mark" aria-hidden="true">' + api.MARK[x.s] + '</span>' +
       '<code class="d">' + x.d.slice(5) + '</code>' +
-      '<span class="tt">' + api.esc((zh && zh.t) || x.t || x.n) + '</span></summary>' +
+      '<span class="tt">' + api.esc(((zh && zh.t) || x.t || x.n).replace(/`/g, '')) + '</span></summary>' +
       '<div class="detail"></div>';
     det.addEventListener('toggle', function () {
       if (det.open && !det.dataset.loaded) {
@@ -115,7 +127,7 @@
       '<p class="meta small muted">' + api.STATUS[x.s] + ' · ' + api.fill(S['账簿-元提出'], { d: x.d }) +
       (x.ar ? ' ' + api.fill(S['账簿-元封存'], { ar: x.ar }) : '') +
       (counts[x.n] ? ' ' + api.fill(S['账簿-元引用'], { n: counts[x.n] }) : '') +
-      ' · ' + api.fill(S['账簿-元全文'], { path: x.path }) + '</p>';
+      ' · <a href="' + api.esc(S['账簿-上游文件前缀'] + x.path) + '" target="_blank" rel="noopener">' + api.esc(S['账簿-原文链接']) + '</a></p>';
   }
 
   /* 笔记内部链接 -> 账簿深链接；站外链接新窗口；本站无法解析的仓库文件链接降级为代码文本 */

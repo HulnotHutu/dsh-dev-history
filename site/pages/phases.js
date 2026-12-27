@@ -5,8 +5,11 @@
     render: function (root, api) {
       var S = api.static, C = api.site;
       var bm = api.byMonth();
-      var status = {};
-      api.data.notes.forEach(function (x) { status[x.n] = x.s; });
+      var status = {}, titles = {};
+      api.data.notes.forEach(function (x) {
+        status[x.n] = x.s;
+        titles[x.n] = ((api.zh[x.n] && api.zh[x.n].t) || x.t || x.n).replace(/`/g, '');
+      });
       var CN = api.static['序数'];
       var html = '<p class="small muted">' + api.esc(C['阶段-说明']) + '</p>';
       api.phasesList.forEach(function (st, idx) {
@@ -21,14 +24,16 @@
           '<span class="m">' + api.monthKey(st.key) + ' · ' + st.name + '</span>' +
           '<span class="range">' + st.key.slice(0, 7) + '</span>' +
           '<span class="count">' + breakdown + '</span></header>' +
-          '<p>' + st.para + '</p>' +
+          '<p class="phase-para">' + st.para + '</p>' +
           (st.note && st.note.length
             ? '<div class="sweep-callout"><p class="small">' + st.note + '</p></div>'
             : '') +
           '<ul class="keys">' + st.items.map(function (it) {
             var s = status[it.slug] || 'i';
-            return '<li class="' + s + '"><span class="mark" aria-hidden="true">' + api.MARK[s] +
-              '</span><code>' + it.slug + '</code><span class="gloss">' + it.gloss + '</span></li>';
+            return '<li class="' + s + '"><a class="k-item" href="#/ledger?q=' + encodeURIComponent(it.slug) + '">' +
+              '<span class="k-head"><span class="mark" aria-hidden="true">' + api.MARK[s] + '</span>' +
+              '<span class="k-title">' + api.esc(titles[it.slug] || it.slug) + '</span></span>' +
+              '<span class="k-gloss">' + api.esc(it.gloss) + '</span></a></li>';
           }).join('') + '</ul></section>';
       });
       root.innerHTML = html;

@@ -14,15 +14,18 @@
         '<iframe id="arch-frame" title="' + api.esc(S['架构-iframe标题']) + '" loading="lazy"></iframe>' +
         '</figure>';
       html += api.regions.map(function (r, idx) {
-        return '<section class="region"><h2><span class="vol">' + CN[idx] + '</span> ' + r.name + '</h2>' +
-          '<p class="small muted">' + r.desc + '</p>' +
+        return '<section class="region"><h2><span class="vol">' + CN[idx] + '</span> ' + api.esc(r.name) + '</h2>' +
+          '<p class="region-desc">' + r.desc + '</p>' +
           '<ul class="keys">' + r.items.map(function (it) {
             var note = bySlug[it.slug];
             var s = note ? note.s : 'i';
             var d = note ? note.d.slice(5) : '';
-            return '<li class="' + s + '"><span class="mark" aria-hidden="true">' + api.MARK[s] +
-              '</span><a href="#/ledger?q=' + encodeURIComponent(it.slug) + '"><code class="d">' + d +
-              '</code> ' + it.gloss + ' <code class="slug">' + it.slug + '</code></a></li>';
+            var title = ((api.zh[it.slug] && api.zh[it.slug].t) || (note && note.t) || it.slug).replace(/`/g, '');
+            return '<li class="' + s + '"><a class="k-item" href="#/ledger?q=' + encodeURIComponent(it.slug) + '">' +
+              '<span class="k-head"><span class="mark" aria-hidden="true">' + api.MARK[s] + '</span>' +
+              (d ? '<span class="k-date">' + d + '</span>' : '') +
+              '<span class="k-title">' + api.esc(title) + '</span></span>' +
+              '<span class="k-gloss">' + api.esc(it.gloss) + '</span></a></li>';
           }).join('') + '</ul></section>';
       }).join('');
       root.innerHTML = html;
