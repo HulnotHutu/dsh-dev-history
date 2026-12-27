@@ -2,7 +2,7 @@
 """AI 总结层：从 data/arch-notes.json 生成 content/narrative.json 的草稿。
 
 流程：把每月/每区域的紧凑语料（日期、slug、中文标题、状态、被引用数）连同现状文案
-交给 DashScope 兼容模式接口（工作区与模型取自 ~/.config/aihelpme/config.yaml），逐段重写叙事与精选决策注释；
+交给 DeepSeek 官方 API（OpenAI 兼容接口，密钥取环境变量 DEEPSEEK_API_KEY），逐段重写叙事与精选决策注释；
 输出 content/narrative.draft.json 供人工校订——不直接覆盖正式文件。
 
 约束：
@@ -15,10 +15,11 @@
 """
 import json
 import os
+import random
+import time
 import urllib.error
 import urllib.request
 import re
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,11 +28,6 @@ HERE = Path(__file__).resolve().parents[1]
 DATA = HERE / 'data' / 'arch-notes.json'
 CURRENT = HERE / 'content' / 'narrative.json'
 DRAFT = HERE / 'content' / 'narrative.draft.json'
-# aihelpmed 的调用配置（workspace_id/model）。CLI 不经 aihelpmed，直接读同一份配置。
-# AIHELPME_CONFIG 可覆盖路径，与 internal/aihelpme/config.go 的解析一致。
-AIHELPME_CONFIG = (os.environ.get('AIHELPME_CONFIG')
-                   or Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config'))
-                   / 'aihelpme' / 'config.yaml')
 
 PHASE_TASK = ('任务：根据当月决策清单（日期/slug/中文标题/状态/被引用数）与该月现状文案，'
               '重写这个阶段的 narrative 条目。')
@@ -58,59 +54,92 @@ SYSTEM_PROMPT = """你是「架构决策编年」的资深编辑，为 DeepSeek 
 
 输出：只输出一个 JSON 对象（这是硬性格式要求），不要代码块围栏，不要解释。"""
 
-# DashScope 兼容模式 + response_format: json_object（结构化输出）。
+# DeepSeek 官方 OpenAI 兼容接口 + response_format: json_object（结构化输出）。
 # 约束：messages 里须含 "JSON" 字样；不设 max_tokens（防 JSON 截断）；模型不支持时降级重试。
-# 工作区 ID 不入库：优先环境变量，否则从用户本地 ~/.config/aihelpme/config.yaml 解析。
-# 模型会到期：默认选免费额度模型；额度耗尽/到期后 DashScope 自动转按量计费，扣真实余额。
-# 到期前用 DASHSCOPE_MODEL 临时指定新模型，不落库。
-MODEL = os.environ.get('DASHSCOPE_MODEL', 'qwen3.8-flash')
-AI_TIMEOUT = int(os.environ.get('DASHSCOPE_TIMEOUT', '600'))
-# 阶段/区域任务彼此独立，并发调 AI；默认 4 路避免触发配额限流。
-PARALLEL = int(os.environ.get('DASHSCOPE_PARALLEL', '4'))
+# 密钥只认 DEEPSEEK_API_KEY 环境变量（CI 由 secrets.DEEPSEEK_API_KEY 注入），不读本地私有配置文件。
+# 默认模型 deepseek-flash；如需临时换模型用 DEEPSEEK_MODEL 环境变量覆盖，不改代码。
+MODEL = os.environ.get('DEEPSEEK_MODEL', 'deepseek-flash')
+BASE_URL = os.environ.get('DEEPSEEK_BASE_URL', 'https://api.deepseek.com')
+AI_TIMEOUT = int(os.environ.get('DEEPSEEK_TIMEOUT', '180'))
+# 阶段/区域任务彼此独立，并发调 AI；默认 4 路避免瞬时并发过高触发限流。
+PARALLEL = int(os.environ.get('DEEPSEEK_PARALLEL', '4'))
+# 瞬时故障（超时、连接失败、限流、5xx）重试次数；默认首次失败后最多再重试 3 次。
+MAX_RETRIES = int(os.environ.get('DEEPSEEK_MAX_RETRIES', '3'))
+RETRY_BASE_DELAY = float(os.environ.get('DEEPSEEK_RETRY_DELAY', '5'))
+# 可重试的 HTTP 状态码；401 鉴权失败、402 余额不足与普通 400 参数错误不重试。
+RETRYABLE_HTTP = {408, 409, 429, 500, 502, 503, 504}
 
 
 def endpoint():
-    if os.environ.get('DASHSCOPE_COMPATIBLE_URL'):
-        return os.environ['DASHSCOPE_COMPATIBLE_URL']
-    if os.environ.get('DASHSCOPE_WORKSPACE'):
-        return (f'https://{os.environ["DASHSCOPE_WORKSPACE"]}'
-                '.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions')
-    cfg = AIHELPME_CONFIG
-    m = re.search(r'workspace_id:\s*(\S+)', cfg.read_text()) if cfg.is_file() else None
-    if not m:
-        sys.exit('未找到 DashScope 工作区：设置 DASHSCOPE_WORKSPACE，或确认 ~/.config/aihelpme/config.yaml 存在')
-    return (f'https://{m.group(1)}'
-            '.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions')
-_KEY_CACHE = {}
+    return BASE_URL.rstrip('/') + '/chat/completions'
 
 
 def api_key():
-    if not _KEY_CACHE.get('k'):
-        if os.environ.get('DASHSCOPE_API_KEY'):
-            _KEY_CACHE['k'] = os.environ['DASHSCOPE_API_KEY']
-        else:
-            r = subprocess.run(['bash', '-c', 'source ~/.zshrc >/dev/null 2>&1; echo "$DASHSCOPE_API_KEY"'],
-                               capture_output=True, text=True, check=True)
-            _KEY_CACHE['k'] = r.stdout.strip()
-    return _KEY_CACHE['k']
+    key = os.environ.get('DEEPSEEK_API_KEY', '').strip()
+    if not key:
+        sys.exit('未找到 DEEPSEEK_API_KEY：请设置环境变量 DEEPSEEK_API_KEY')
+    return key
+
+
+def retry_delay(attempt, err=None):
+    """指数退避加随机抖动；429 响应带 Retry-After 秒数时优先采用。"""
+    if isinstance(err, urllib.error.HTTPError) and err.headers:
+        ra = err.headers.get('Retry-After')
+        if ra:
+            try:
+                return min(float(ra), 120.0)
+            except ValueError:
+                pass
+    return min(RETRY_BASE_DELAY * (2 ** attempt) + random.uniform(0, 3), 60.0)
 
 
 def chat(messages, structured):
     body = {'model': MODEL, 'messages': [{'role': 'system', 'content': SYSTEM_PROMPT}] + messages}
     if structured:
         body['response_format'] = {'type': 'json_object'}
-    req = urllib.request.Request(endpoint(), data=json.dumps(body).encode(),
-                                 headers={'Authorization': 'Bearer ' + api_key(),
-                                          'Content-Type': 'application/json'})
-    # 大参数推理模型出首 token 可能超过 5 分钟；对齐 aihelpmed 默认的 10 分钟。
-    with urllib.request.urlopen(req, timeout=AI_TIMEOUT) as r:
-        resp = json.loads(r.read())
-    return resp['choices'][0]['message']['content']
+    for attempt in range(MAX_RETRIES + 1):
+        # 每次重试重建 Request，避免复用已失败的连接状态。
+        req = urllib.request.Request(endpoint(), data=json.dumps(body).encode(),
+                                     headers={'Authorization': 'Bearer ' + api_key(),
+                                              'Content-Type': 'application/json'})
+        err, retryable = None, True
+        try:
+            # 默认单次超时 180 秒，超时可通过 DEEPSEEK_TIMEOUT 调整。
+            with urllib.request.urlopen(req, timeout=AI_TIMEOUT) as r:
+                resp = json.loads(r.read())
+            content = resp['choices'][0]['message']['content']
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError('模型返回空内容')
+            return content
+        except urllib.error.HTTPError as e:
+            # 429 限流与 5xx 等服务端错误可重试；其余 HTTP 错误（如 response_format 不支持的 400、
+            # 鉴权失败的 401/403）原样抛出，保留上层 response_format 降级能力。
+            err = e
+            retryable = e.code in RETRYABLE_HTTP
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                ValueError, KeyError, IndexError, TypeError) as e:
+            # 网络连接/超时、响应体非合法 JSON、响应字段缺失或为空内容均视为可重试异常。
+            err = e
+        if not retryable:
+            if isinstance(err, urllib.error.HTTPError):
+                raise err
+            raise RuntimeError(f'LLM 接口调用失败：{err}') from err
+        if attempt >= MAX_RETRIES:
+            raise RuntimeError(f'LLM 接口重试 {MAX_RETRIES} 次后仍失败：{err}') from err
+        delay = retry_delay(attempt, err)
+        if isinstance(err, urllib.error.HTTPError):
+            err.close()
+        print(f'warn: LLM 调用失败（{err}），{delay:.1f}s 后重试（第 {attempt + 1}/{MAX_RETRIES} 次）',
+              file=sys.stderr)
+        time.sleep(delay)
 
 
 def call_ai(task, payload, style=''):
-    """结构化输出调 DashScope（json_object 保证合法 JSON）；不支持 response_format 的模型自动降级为普通调用再剥壳。"""
-    user = RULES + '\n\n' + task
+    """结构化输出调 DeepSeek API（json_object 保证合法 JSON）；不支持 response_format 时自动降级为普通调用再剥壳。"""
+    example = ('{"name":"阶段名","para":"80-160字叙事","note":"","items":[{"slug":"条目slug","gloss":"不超过24字注释"}]}'
+               if task == PHASE_TASK else
+               '{"desc":"80-160字区域说明","items":[{"slug":"条目slug","gloss":"不超过24字注释"}]}')
+    user = RULES + '\n\n' + task + '\n\n输出 JSON 结构示例：' + example
     if style:
         user += '\n\n风格基准（模仿其密度与判断句式，不要复制内容）：\n' + style
     user += '\n\n' + payload
@@ -277,38 +306,42 @@ def main():
     ordered_keys = sorted(set(cur_phases) | set(months_in_data))
 
     def phase_ai(key, cur, payload, seeded):
-        """单阶段任务：调 AI 并对账 slug。返回 (条目|None, 报告行|None)。"""
+        """单阶段任务：调 AI 并对账 slug。返回 (条目|None, 报告行|None)。任何单段失败都不外抛。"""
         try:
             out = call_ai(PHASE_TASK, payload, style)
-        except (RuntimeError, json.JSONDecodeError) as e:
+            if not isinstance(out, dict) or not isinstance(out.get('items'), list):
+                raise RuntimeError('AI 输出缺少有效的 items 列表')
+            bad = [i.get('slug') for i in out['items'] if isinstance(i, dict) and i.get('slug') not in known]
+            keep = [{'slug': i['slug'], 'gloss': clean_text(i.get('gloss'))}
+                    for i in out['items'] if isinstance(i, dict) and i.get('slug') in known]
+        except Exception as e:
             print(f'warn: 阶段 {key} AI 失败，保留现状 —— {e}', file=sys.stderr)
             if seeded:
-                return None, None
+                return None, (key, '新阶段 AI 失败，本次跳过')
             return cur, (key, '保留现状')
-        bad = [i['slug'] for i in out.get('items', []) if i['slug'] not in known]
-        out['items'] = [i for i in out.get('items', []) if i['slug'] in known]
         # 已有阶段沿用人写名称；新阶段采用 AI 命名
         name = cur['name'] if not seeded else (out.get('name') or key)
         entry = {'key': key, 'name': name,
                  'para': out.get('para', ''), 'note': out.get('note', ''),
-                 'items': out['items']}
-        line = (f"条目 {len(cur['items'])}->{len(out['items'])}" +
+                 'items': keep}
+        line = (f"条目 {len(cur['items'])}->{len(keep)}" +
                 ('（新阶段）' if seeded else '') +
                 (f'，剔除未知 slug {bad}' if bad else ''))
         return entry, (key, line)
 
     def region_ai(cur, payload):
-        """单区域任务：调 AI 并对账 slug。返回 (条目, 报告行)，失败返回现状。"""
+        """单区域任务：调 AI 并对账 slug。返回 (条目, 报告行)，任何单段失败均回退现状。"""
         try:
             out = call_ai(REGION_TASK, payload)
-        except (RuntimeError, json.JSONDecodeError) as e:
+            if not isinstance(out, dict) or not isinstance(out.get('items'), list):
+                raise RuntimeError('AI 输出缺少有效的 items 列表')
+            keep = [{'slug': i['slug'], 'gloss': clean_text(i.get('gloss'))}
+                    for i in out['items'] if isinstance(i, dict) and i.get('slug') in known]
+        except Exception as e:
             print(f'warn: 区域 {cur["name"]} AI 失败，保留现状 —— {e}', file=sys.stderr)
             return cur, (cur['name'], '保留现状')
-        bad = [i['slug'] for i in out.get('items', []) if i['slug'] not in known]
-        out['items'] = [i for i in out.get('items', []) if i['slug'] in known]
-        entry = {'name': cur['name'], 'desc': out.get('desc', ''), 'items': out['items']}
-        return entry, (cur['name'], f"条目 {len(cur['items'])}->{len(out['items'])}" +
-                       (f'，剔除未知 slug {bad}' if bad else ''))
+        entry = {'name': cur['name'], 'desc': out.get('desc', ''), 'items': keep}
+        return entry, (cur['name'], f"条目 {len(cur['items'])}->{len(keep)}")
 
     # 每段任务只携带自己月份/区域的紧凑语料；13 段互不依赖，交给线程池并发。
     phase_jobs = []

@@ -58,9 +58,8 @@
 
 `.github/workflows/sync.yml` 每日自动运行（北京时间 05:00，可手动触发）：浅克隆 + sparse 拉取 dsh 上游笔记 → 增量提取 → 检测变化 → 构建 → 重发 gh-pages。上游无更新时静默结束。
 
-AI 叙事层需要仓库 Secrets（Settings → Secrets and variables → Actions）：
-- `DASHSCOPE_API_KEY`
-- `DASHSCOPE_WORKSPACE`（MaaS 工作区 ID）
+AI 叙事层调用 DeepSeek 官方 API（默认模型 `deepseek-flash`），需要仓库 Secrets（Settings → Secrets and variables → Actions）：
+- `DEEPSEEK_API_KEY`
 
 配置 Secrets 后：数据更新会自动 AI 起草并**合入新月份**的叙事（新月份无人写内容可覆盖）；**已有月份的改写不自动套用**，草稿落在 `content/narrative.draft.json` 供人工校订后 `--apply`。未配置 Secrets 时仅更新数据与站点，新月份叙事留空待补。
 

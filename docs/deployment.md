@@ -17,7 +17,7 @@ Pages 源设为 `gh-pages` 分支（仓库 Settings → Pages）。发布用 `de
 3. 构建（刷新版本戳）→ 重发 `gh-pages`；
 4. 若配置了 AI Secrets，附带跑 `--merge-new` 只合入新月份叙事（见下）。
 
-AI 步骤需要仓库 Secrets：`DASHSCOPE_API_KEY` 与 `DASHSCOPE_WORKSPACE`。未配置时仅更新数据与站点，新月份叙事留空待补；已有月份的改写无论是否配置都不会自动套用（人工闸门见 [ai-layer.md](ai-layer.md#模式与闸门)）。
+AI 步骤使用 DeepSeek 官方 API，需要仓库 Secrets：`DEEPSEEK_API_KEY`。未配置时仅更新数据与站点，新月份叙事留空待补；已有月份的改写无论是否配置都不会自动套用（人工闸门见 [ai-layer.md](ai-layer.md#模式与闸门)）。
 
 ## 手动发布
 
