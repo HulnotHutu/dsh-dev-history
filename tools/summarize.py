@@ -228,6 +228,34 @@ def clean_text(s):
     return s
 
 
+def normalize_points(raw):
+    """整理 AI 输出的分点列表：只保留 label 与 text 均非空的条目并做文本清洗。"""
+    pts = []
+    if isinstance(raw, list):
+        for it in raw:
+            if not isinstance(it, dict):
+                continue
+            label = clean_text(it.get('label'))
+            text = clean_text(it.get('text'))
+            if label and text:
+                pts.append({'label': label, 'text': text})
+    return pts
+
+
+def _check_summary_fields(owner, label, issues):
+    lead = owner.get('lead') or ''
+    if not (30 <= len(lead) <= 100):
+        issues.append(f"[{label}] lead 长度 {len(lead)} 字，建议 45-75 字")
+    pts = owner.get('points') or []
+    if not (3 <= len(pts) <= 4):
+        issues.append(f"[{label}] points 条数为 {len(pts)}，建议 3-4 条")
+    for pt in pts:
+        if len(pt['label']) > 10:
+            issues.append(f"[{label}] 分点小标题偏长({len(pt['label'])}字)：{pt['label']}")
+        if not (30 <= len(pt['text']) <= 100):
+            issues.append(f"[{label}] 分点「{pt['label']}」长度 {len(pt['text'])} 字，建议 50-85 字")
+
+
 def normalize_draft(draft, notes, current):
     """slug 对账 + 格式化。返回 (draft, 需人工关注列表)。"""
     issues = []
@@ -237,7 +265,12 @@ def normalize_draft(draft, notes, current):
 
     for p in draft['phases']:
         p['name'] = cur_name.get(p['key'], p['name'])
-        p['para'] = clean_text(p.get('para'))
+        p['lead'] = clean_text(p.get('lead'))
+        p['points'] = normalize_points(p.get('points'))
+        if p.get('para'):
+            p['para'] = clean_text(p.get('para'))
+        else:
+            p.pop('para', None)
         p['note'] = clean_text(p.get('note'))
         seen, keep, misplaced = set(), [], []
         for it in p.get('items', []):
@@ -270,11 +303,16 @@ def normalize_draft(draft, notes, current):
                 else:
                     issues.append(f"[{p['name']}] 月份错位且无目标阶段，已丢弃：{', '.join(moved)}")
         p['items'] = sorted(keep, key=lambda it: it['slug'])
-        if not 150 <= len(p['para']) <= 280:
-            issues.append(f"[{p['name']}] para 长度 {len(p['para'])} 字，超出 150-280，需人工调整")
+        _check_summary_fields(p, p['name'], issues)
 
     for r in draft['regions']:
-        r['desc'] = clean_text(r.get('desc'))
+        r['lead'] = clean_text(r.get('lead'))
+        r['points'] = normalize_points(r.get('points'))
+        if r.get('desc'):
+            r['desc'] = clean_text(r.get('desc'))
+        else:
+            r.pop('desc', None)
+        _check_summary_fields(r, r['name'], issues)
         seen = set()
         keep = []
         for it in r.get('items', []):
@@ -349,8 +387,9 @@ def main():
         """单阶段任务：调 AI 并对账 slug。返回 (条目|None, 报告行|None)。任何单段失败都不外抛。"""
         try:
             out = call_ai('phase', payload)
-            if not isinstance(out, dict) or not isinstance(out.get('items'), list):
-                raise RuntimeError('AI 输出缺少有效的 items 列表')
+            if (not isinstance(out, dict) or not isinstance(out.get('items'), list)
+                    or not str(out.get('lead') or '').strip() or not normalize_points(out.get('points'))):
+                raise RuntimeError('AI 输出缺少有效的 lead、points 或 items')
             bad = [i.get('slug') for i in out['items'] if isinstance(i, dict) and i.get('slug') not in known]
             keep = [{'slug': i['slug'], 'gloss': clean_text(i.get('gloss'))}
                     for i in out['items'] if isinstance(i, dict) and i.get('slug') in known]
@@ -362,7 +401,8 @@ def main():
         # 已有阶段沿用人写名称；新阶段采用 AI 命名
         name = cur['name'] if not seeded else (out.get('name') or key)
         entry = {'key': key, 'name': name,
-                 'para': out.get('para', ''), 'note': out.get('note', ''),
+                 'lead': out.get('lead', ''), 'points': normalize_points(out.get('points')),
+                 'note': out.get('note', ''),
                  'items': keep}
         line = (f"条目 {len(cur['items'])}->{len(keep)}" +
                 ('（新阶段）' if seeded else '') +
@@ -373,21 +413,23 @@ def main():
         """单区域任务：调 AI 并对账 slug。返回 (条目, 报告行)，任何单段失败均回退现状。"""
         try:
             out = call_ai('region', payload)
-            if not isinstance(out, dict) or not isinstance(out.get('items'), list):
-                raise RuntimeError('AI 输出缺少有效的 items 列表')
+            if (not isinstance(out, dict) or not isinstance(out.get('items'), list)
+                    or not str(out.get('lead') or '').strip() or not normalize_points(out.get('points'))):
+                raise RuntimeError('AI 输出缺少有效的 lead、points 或 items')
             keep = [{'slug': i['slug'], 'gloss': clean_text(i.get('gloss'))}
                     for i in out['items'] if isinstance(i, dict) and i.get('slug') in known]
         except Exception as e:
             print(f'warn: 区域 {cur["name"]} AI 失败，保留现状 —— {e}', file=sys.stderr)
             return cur, (cur['name'], '保留现状')
-        entry = {'name': cur['name'], 'desc': out.get('desc', ''), 'items': keep}
+        entry = {'name': cur['name'], 'lead': out.get('lead', ''),
+                 'points': normalize_points(out.get('points')), 'items': keep}
         return entry, (cur['name'], f"条目 {len(cur['items'])}->{len(keep)}")
 
     # 每段任务只携带自己月份/区域的紧凑语料；13 段互不依赖，交给线程池并发。
     phase_jobs = []
     for key in ordered_keys:
         seeded = key not in cur_phases
-        cur = cur_phases.get(key) or {'key': key, 'name': '', 'para': [], 'note': [], 'items': []}
+        cur = cur_phases.get(key) or {'key': key, 'name': '', 'lead': '', 'points': [], 'note': '', 'items': []}
         pool = by_month.get(key, [])
         payload = (f"阶段：{key}（现状名：{cur['name'] or '（新阶段，由你命名，4-10字平实主题短语）'}）\n"
                    f"当月决策 {len(pool)} 条（附问题背景摘录）：\n{corpus(pool, counts, with_bg=True)}\n\n"

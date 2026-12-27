@@ -23,13 +23,14 @@
       var groups = [];
       Object.keys(bm).sort().forEach(function (k, idx) {
         var det = document.createElement('details');
-        var ph = api.phaseOf(k) || { name: '', para: [] };
+        var ph = api.phaseOf(k) || { name: '' };
+        var lead = ph.lead || (typeof ph.para === 'string' ? ph.para : '');
         if (idx === 0) det.open = true;
         det.innerHTML = '<summary><span class="vol">' + api.MON[idx] + '</span>' +
           '<span class="m">' + api.monthKey(k) + '</span>' +
           '<span class="phase">' + ph.name + '</span>' +
           '<span class="count">' + bm[k].length + S['篇'] + '</span></summary>' +
-          '<p class="phase-note">' + ph.para + '</p>';
+          (lead ? '<p class="phase-note">' + api.esc(lead) + '</p>' : '');
         var rows = document.createElement('div');
         rows.className = 'rows';
         bm[k].forEach(function (x) { rows.appendChild(rowEl(x, api, counts, lang)); });

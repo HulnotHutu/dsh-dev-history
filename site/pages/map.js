@@ -15,7 +15,12 @@
         '</figure>';
       html += api.regions.map(function (r, idx) {
         return '<section class="region"><h2><span class="vol">' + CN[idx] + '</span> ' + api.esc(r.name) + '</h2>' +
-          '<p class="region-desc">' + r.desc + '</p>' +
+          '<p class="region-desc">' + api.esc(r.lead || r.desc || '') + '</p>' +
+          (r.points && r.points.length
+            ? '<ul class="narr-points">' + r.points.map(function (pt) {
+              return '<li><span class="pt-label">' + api.esc(pt.label) + '</span><span class="pt-text">' + api.esc(pt.text) + '</span></li>';
+            }).join('') + '</ul>'
+            : '') +
           '<ul class="keys">' + r.items.map(function (it) {
             var note = bySlug[it.slug];
             var s = note ? note.s : 'i';

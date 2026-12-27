@@ -24,7 +24,12 @@
           '<span class="m">' + api.monthKey(st.key) + ' · ' + st.name + '</span>' +
           '<span class="range">' + st.key.slice(0, 7) + '</span>' +
           '<span class="count">' + breakdown + '</span></header>' +
-          '<p class="phase-para">' + st.para + '</p>' +
+          '<p class="phase-para">' + api.esc(st.lead || (typeof st.para === 'string' ? st.para : '')) + '</p>' +
+          (st.points && st.points.length
+            ? '<ul class="narr-points">' + st.points.map(function (pt) {
+              return '<li><span class="pt-label">' + api.esc(pt.label) + '</span><span class="pt-text">' + api.esc(pt.text) + '</span></li>';
+            }).join('') + '</ul>'
+            : '') +
           (st.note && st.note.length
             ? '<div class="sweep-callout"><p class="small">' + st.note + '</p></div>'
             : '') +

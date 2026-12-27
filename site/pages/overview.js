@@ -7,10 +7,11 @@
       var M = api.data.meta;
       var bm = api.byMonth();
       var strip = Object.keys(bm).sort().map(function (k) {
-        var ph = api.phaseOf(k) || { name: '', para: [] };
+        var ph = api.phaseOf(k) || { name: '' };
+        var lead = ph.lead || (typeof ph.para === 'string' ? ph.para : '');
         return '<a href="#/phases?m=' + k + '"><span class="mcol"><span class="m">' + api.monthKey(k) + ' · ' + ph.name +
           '</span><span class="c">' + api.fill(S['总览-月卡计数'], { n: bm[k].length }) + '</span></span>' +
-          '<span class="p" title="' + api.esc(ph.para) + '">' + api.esc(ph.para) + '</span></a>';
+          '<span class="p">' + api.esc(lead) + '</span></a>';
       }).join('');
       var sweepText = M.sweeps.map(function (s) { return api.fill(S['总览-扫除长'], { d: s.date.slice(5), count: s.count }); }).join('、');
       root.innerHTML =
