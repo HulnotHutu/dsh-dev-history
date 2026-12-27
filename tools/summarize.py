@@ -29,30 +29,62 @@ DATA = HERE / 'data' / 'arch-notes.json'
 CURRENT = HERE / 'content' / 'narrative.json'
 DRAFT = HERE / 'content' / 'narrative.draft.json'
 
-PHASE_TASK = ('任务：根据当月决策清单（日期/slug/中文标题/状态/被引用数）与该月现状文案，'
-              '重写这个阶段的 narrative 条目。')
-REGION_TASK = ('任务：根据架构区域的现状描述、精选条目与全量决策清单，'
-               '重写该区域的 narrative 条目。')
-RULES = """硬约束：
-1. desc/para：80-160 字中文，只用清单与现状里存在的事实，不得出现任何篇数/百分比数字（页面另行显示）。
-2. items：6-12 条；slug 必须逐字来自候选清单；gloss 为不超过 24 字的中文一句话；除明显错误外保留现有条目，可少量增删。
-3. note：仅当给定"大扫除提示"时保留并润色，否则为空字符串。
-4. desc/para 中不要出现 markdown 标记。
-5. 名称是站点信息架构的一部分，一律沿用现状名称原样输出，不要改写、翻译或另起名。"""
+# 提示词与代码解耦：全部提示词与输出示例存于配置文件，代码只做加载、校验与拼装。
+# 可用环境变量 AI_PROMPTS_FILE 指定另一份配置路径（用于试验新提示词而不改仓库文件）。
+PROMPTS_FILE = HERE / 'content' / 'ai-prompts.json'
+PROMPT_TASK_KINDS = ('phase', 'region')
+_PROMPTS_CACHE = None
 
-# 编辑人设与风格宪章：以仓库现有人写叙事为风格基准（few-shot 由 main() 注入）。
-# 目标是把模型的默认清单腔校成"先观点后事实、每句承载一个判断"的人写密度。
-SYSTEM_PROMPT = """你是「架构决策编年」的资深编辑，为 DeepSeek Harness 的决策账簿撰写阶段叙事、区域解说与精选条目注释。
 
-风格宪章：
-- 先观点，后事实：段落开头给出这个月/这块区域的判断，再用具体决策支撑；判断句要可反驳（"能力缝复制到 LSP、subprocess"），不是话题罗列（"涉及 LSP、subprocess 等方面"）。
-- 每句承载一个判断；写完删掉不承载判断的句子。
-- 禁止清单腔与公文腔：不用"同时""此外""值得一提的是"起句；不罗列名词串；不用"本文""该月"这类公文指代。
-- 禁止空洞修饰与比喻：不要"稳健""强大""赋能""宛如"；平实、直接、句式简练。
-- 术语与仓库一致：能力缝、封存、现行、生命周期、turn、session、profile、bundle。
-- 破折号用——；不使用 markdown 标记；不出现任何篇数与百分比。
+def _prompt_text(value, label):
+    if isinstance(value, str) and value.strip():
+        return value
+    if isinstance(value, list) and value and all(isinstance(s, str) for s in value):
+        return '\n'.join(value)
+    raise SystemExit(f'提示词配置字段 {label} 必须是非空字符串或字符串数组')
 
-输出：只输出一个 JSON 对象（这是硬性格式要求），不要代码块围栏，不要解释。"""
+
+def load_prompts():
+    """从 JSON 配置加载提示词并校验必要字段；不在代码里保留兜底提示词，避免配置未生效却难以察觉。"""
+    path = Path(os.environ.get('AI_PROMPTS_FILE') or PROMPTS_FILE)
+    if not path.is_file():
+        raise SystemExit(f'提示词配置文件不存在：{path}')
+    try:
+        cfg = json.loads(path.read_text(encoding='utf-8'))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f'提示词配置不是合法 JSON：{path}（{e}）')
+    if not isinstance(cfg, dict):
+        raise SystemExit(f'提示词配置顶层必须是 JSON 对象：{path}')
+    try:
+        out = {'system_prompt': _prompt_text(cfg.get('system_prompt'), 'system_prompt'),
+               'common_rules': _prompt_text(cfg.get('common_rules'), 'common_rules'),
+               'tasks': {}}
+        tasks = cfg.get('tasks')
+        if not isinstance(tasks, dict):
+            raise SystemExit('提示词配置缺少对象字段 tasks')
+        for kind in PROMPT_TASK_KINDS:
+            t = tasks.get(kind)
+            if not isinstance(t, dict) or 'example_json' not in t:
+                raise SystemExit(f'提示词配置缺少 tasks.{kind} 或其 example_json')
+            example_text = json.dumps(t['example_json'], ensure_ascii=False)
+            if '{' not in example_text or len(example_text) < 5:
+                raise SystemExit(f'tasks.{kind}.example_json 必须是 JSON 对象示例')
+            out['tasks'][kind] = {
+                'instruction': _prompt_text(t.get('instruction'), f'tasks.{kind}.instruction'),
+                'example_text': example_text,
+            }
+    except SystemExit:
+        raise
+    except Exception as e:
+        raise SystemExit(f'提示词配置解析失败：{path}（{e}）')
+    return out
+
+
+def prompts():
+    global _PROMPTS_CACHE
+    if _PROMPTS_CACHE is None:
+        _PROMPTS_CACHE = load_prompts()
+    return _PROMPTS_CACHE
 
 # DeepSeek 官方 OpenAI 兼容接口 + response_format: json_object（结构化输出）。
 # 约束：messages 里须含 "JSON" 字样；不设 max_tokens（防 JSON 截断）；模型不支持时降级重试。
@@ -94,7 +126,7 @@ def retry_delay(attempt, err=None):
 
 
 def chat(messages, structured):
-    body = {'model': MODEL, 'messages': [{'role': 'system', 'content': SYSTEM_PROMPT}] + messages}
+    body = {'model': MODEL, 'messages': [{'role': 'system', 'content': prompts()['system_prompt']}] + messages}
     if structured:
         body['response_format'] = {'type': 'json_object'}
     for attempt in range(MAX_RETRIES + 1):
@@ -134,14 +166,12 @@ def chat(messages, structured):
         time.sleep(delay)
 
 
-def call_ai(task, payload, style=''):
-    """结构化输出调 DeepSeek API（json_object 保证合法 JSON）；不支持 response_format 时自动降级为普通调用再剥壳。"""
-    example = ('{"name":"阶段名","para":"80-160字叙事","note":"","items":[{"slug":"条目slug","gloss":"不超过24字注释"}]}'
-               if task == PHASE_TASK else
-               '{"desc":"80-160字区域说明","items":[{"slug":"条目slug","gloss":"不超过24字注释"}]}')
-    user = RULES + '\n\n' + task + '\n\n输出 JSON 结构示例：' + example
-    if style:
-        user += '\n\n风格基准（模仿其密度与判断句式，不要复制内容）：\n' + style
+def call_ai(kind, payload):
+    """按任务类型 kind（phase/region）从配置拼装提示词调 DeepSeek API；不支持 response_format 时降级为普通调用再剥壳。"""
+    cfg = prompts()
+    task_cfg = cfg['tasks'][kind]
+    user = (cfg['common_rules'] + '\n\n' + task_cfg['instruction'] +
+            '\n\n输出 JSON 结构示例：' + task_cfg['example_text'])
     user += '\n\n' + payload
     messages = [{'role': 'user', 'content': user}]
     try:
@@ -161,13 +191,27 @@ def call_ai(task, payload, style=''):
     return json.loads(text[start:end + 1])
 
 
-def corpus(notes, counts):
-    """紧凑语料：每篇一行（日期/slug/状态/中文标题/被引用数）。"""
+def brief_bg(note, limit=130):
+    """提取笔记的问题背景（zh.p 开头一段），压平换行与代码标记，供模型理解具体动机。"""
+    zh = note.get('zh') or {}
+    p = re.sub(r'\s+', ' ', (zh.get('p') or '').replace('`', '')).strip()
+    if len(p) > limit:
+        p = p[:limit] + '…'
+    return p
+
+
+def corpus(notes, counts, with_bg=True):
+    """紧凑语料：每篇一行（日期/slug/状态/被引用数/中文标题），with_bg 时附问题背景摘录。"""
     lines = []
     for x in notes:
         zt = (counts.get('_zt', {}).get(x['n']) or x['en'].get('t') or x['n'])
         s = {'a': '已封存', 'i': '现行', 'r': '仅远端'}[x['s']]
-        lines.append(f"{x['d']} {x['n']} [{s}] 引用{counts.get(x['n'], 0)} —— {zt}")
+        line = f"{x['d']} {x['n']} [{s}] —— {zt}"
+        if with_bg:
+            bg = brief_bg(x)
+            if bg:
+                line += f"\n  问题背景：{bg}"
+        lines.append(line)
     return '\n'.join(lines)
 
 
@@ -206,7 +250,7 @@ def normalize_draft(draft, notes, current):
                 continue
             seen.add(slug)
             it = {'slug': slug, 'gloss': clean_text(it.get('gloss'))}
-            if len(it['gloss']) > 24:
+            if len(it['gloss']) > 40:
                 issues.append(f"[{p['name']}] gloss 超长({len(it['gloss'])}字)需人工改写：{slug}")
             month = d_month[slug]
             if month != p['key']:
@@ -226,8 +270,8 @@ def normalize_draft(draft, notes, current):
                 else:
                     issues.append(f"[{p['name']}] 月份错位且无目标阶段，已丢弃：{', '.join(moved)}")
         p['items'] = sorted(keep, key=lambda it: it['slug'])
-        if not 80 <= len(p['para']) <= 160:
-            issues.append(f"[{p['name']}] para 长度 {len(p['para'])} 字，超出 80-160，需人工调整")
+        if not 150 <= len(p['para']) <= 280:
+            issues.append(f"[{p['name']}] para 长度 {len(p['para'])} 字，超出 150-280，需人工调整")
 
     for r in draft['regions']:
         r['desc'] = clean_text(r.get('desc'))
@@ -296,10 +340,6 @@ def main():
     known = {x['n'] for x in notes}
     report = []
 
-    # 风格基准：取两段人写叙事作 few-shot，锚定"先观点后事实"的人写密度
-    human_paras = [p['para'] for p in current.get('phases', []) if p.get('para')]
-    style = '\n\n'.join(human_paras[:1] + human_paras[-1:])
-
     # 生成范围 = 现有阶段 ∪ 数据中的月份：新月份（如刚过去的 11 月）自动进入 AI 起草
     months_in_data = sorted({x['d'][:7] for x in notes})
     cur_phases = {p['key']: p for p in current.get('phases', [])}
@@ -308,7 +348,7 @@ def main():
     def phase_ai(key, cur, payload, seeded):
         """单阶段任务：调 AI 并对账 slug。返回 (条目|None, 报告行|None)。任何单段失败都不外抛。"""
         try:
-            out = call_ai(PHASE_TASK, payload, style)
+            out = call_ai('phase', payload)
             if not isinstance(out, dict) or not isinstance(out.get('items'), list):
                 raise RuntimeError('AI 输出缺少有效的 items 列表')
             bad = [i.get('slug') for i in out['items'] if isinstance(i, dict) and i.get('slug') not in known]
@@ -332,7 +372,7 @@ def main():
     def region_ai(cur, payload):
         """单区域任务：调 AI 并对账 slug。返回 (条目, 报告行)，任何单段失败均回退现状。"""
         try:
-            out = call_ai(REGION_TASK, payload)
+            out = call_ai('region', payload)
             if not isinstance(out, dict) or not isinstance(out.get('items'), list):
                 raise RuntimeError('AI 输出缺少有效的 items 列表')
             keep = [{'slug': i['slug'], 'gloss': clean_text(i.get('gloss'))}
@@ -349,18 +389,24 @@ def main():
         seeded = key not in cur_phases
         cur = cur_phases.get(key) or {'key': key, 'name': '', 'para': [], 'note': [], 'items': []}
         pool = by_month.get(key, [])
-        payload = (f"阶段：{key}（现状名：{cur['name'] or '（新阶段，由你命名，4-6字）'}）\n"
-                   f"当月决策 {len(pool)} 条：\n{corpus(pool, counts)}\n\n"
+        payload = (f"阶段：{key}（现状名：{cur['name'] or '（新阶段，由你命名，4-10字平实主题短语）'}）\n"
+                   f"当月决策 {len(pool)} 条（附问题背景摘录）：\n{corpus(pool, counts, with_bg=True)}\n\n"
                    f"现状条目：\n{json.dumps(cur, ensure_ascii=False, indent=1)}")
         phase_jobs.append((key, cur, payload, seeded))
 
     all_arch = [x for x in notes if x['s'] in ('a', 'i', 'r')]
-    region_corpus = corpus(all_arch, counts)
     region_jobs = []
     for cur in current.get('regions', []):
+        # 区域语料：现状精选条目与引用最多的条目附问题背景，其余给紧凑标题清单以控制上下文长度。
+        cur_slugs = {it['slug'] for it in cur.get('items', [])}
+        focus = [x for x in all_arch if x['n'] in cur_slugs or counts.get(x['n'], 0) >= 8]
+        focus_set = {x['n'] for x in focus}
+        rest = [x for x in all_arch if x['n'] not in focus_set]
+        region_corpus = (f"重点候选（附问题背景，{len(focus)} 条）：\n{corpus(focus, counts, with_bg=True)}\n\n"
+                         f"其余候选（仅标题，可从中挑选 slug）：\n{corpus(rest, counts, with_bg=False)}")
         payload = (f"架构区域：{cur['name']}\n"
-                   f"现状条目：\n{json.dumps(cur, ensure_ascii=False, indent=1)}\n\n"
-                   f"全部决策清单（可从中补充更承重的条目）：\n{region_corpus}")
+                   f"现状文案与精选条目：\n{json.dumps(cur, ensure_ascii=False, indent=1)}\n\n"
+                   f"{region_corpus}")
         region_jobs.append((cur, payload))
 
     phase_entries, region_entries = {}, {}

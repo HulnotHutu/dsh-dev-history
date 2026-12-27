@@ -51,248 +51,320 @@
   {
    "key": "2026-06",
    "name": "立骨架",
-   "para": "骨架由事件分类和能力缝共同立住：事件域分出会话、agent、能力，会话被定为只追加日志，模型可见内容从事件重建。能力缝用服务定义、提供方、消费方隔离扩展，agent 生命周期与所有权契约同批定型。这套词汇沿用至今。月底事件域语义再收紧：会话是事实日志，agent 是实时事件通道，会话 surface 只提供有序投影。",
+   "para": "这个月先解决两个问题：会话怎么记录，能力怎么替换。会话原先只在内存里，示例插件只写不读，崩溃后没有恢复路径；改后每次交互都记成只追加事件，模型看到的对话从事件重建，写入按轮次收尾，崩溃留下的半个轮次会被标成中断。工具参数要同时满足模型的 JSON Schema 和工具作者的带类型入参，错误也改成带分类的结构化对象，不再压成一段文本。shell、文件系统、模型和网页能力被拆成服务定义、提供方和消费方三层，插件可以替换其中一层而不改调用方。长时任务统一交给任务运行时管理，agent 的创建与释放也有了明确归属。",
    "note": "",
    "items": [
     {
      "slug": "agent-lifecycle-and-ownership-contracts",
-     "gloss": "agent 生命周期与所有权契约"
+     "gloss": "插件不能单独收回自己创建的 agent，长任务会留下无人清理的实例。"
     },
     {
      "slug": "branded-ids",
-     "gloss": "跨边界标识一律品牌化而非裸字符串"
+     "gloss": "不同类型 id 都是裸字符串，传错位置只能在运行时才发现。"
     },
     {
      "slug": "capability-seams",
-     "gloss": "能力缝以服务定义、提供方、消费方分工可替换"
+     "gloss": "shell 与模型等能力的约定和实现绑在一起，替换一方会牵动调用方。"
     },
     {
      "slug": "event-domain-semantics",
-     "gloss": "事件域语义：会话事实日志，agent 实时通道"
+     "gloss": "会话、agent 与能力事件混在一起，监听方分不清哪些是已存事实。"
     },
     {
      "slug": "event-sourced-sessions",
-     "gloss": "会话是只追加事件日志，模型可见内容皆可重建"
+     "gloss": "会话只在内存中，要回放或重建模型看到的对话时无从取数。"
     },
     {
      "slug": "microkernel-event-taxonomy",
-     "gloss": "事件域按会话、agent、能力划分"
+     "gloss": "钩子、权限、压缩等能力若要扩展都得改核心，无法作为插件接入。"
     },
     {
      "slug": "package-hierarchy",
-     "gloss": "包重组为模块化层级结构"
+     "gloss": "扁平目录里看不出包是核心 API、能力提供方还是示例，依赖边界靠猜。"
     },
     {
      "slug": "session-persistence",
-     "gloss": "会话持久化作为事件服务抽象"
+     "gloss": "会话只写不读，进程崩溃后历史记录无法恢复或续接。"
     },
     {
      "slug": "session-surface",
-     "gloss": "会话 surface 是事件日志上的有序投影"
+     "gloss": "上下文压缩改写历史时没有记录换了哪些事件，回放结果对不上。"
     },
     {
      "slug": "turn-enclosure-invariant",
-     "gloss": "所有会话事件必须落在某个 turn 之内"
+     "gloss": "崩溃可能留下没有结尾的事件，恢复时无法判断这一轮是否完整。"
     }
    ]
   },
   {
    "key": "2026-07",
    "name": "铺开能力缝",
-   "para": "能力缝成为扩展入口：复制到 LSP、subprocess、目录选择与任务注册表。模型侧按提供方路由适配器，协作式取消把终止权交回工具实现。GUI 分层与 Web 客户端架构定型，插件装载和 slot 组织前端。会话日志改用 zstd JSONL，请求重建与回放计量依托日志。",
+   "para": "插件原先调用的是写死的实现：bash 工具把运行命令和启动子进程捆在一起。这个月把这些能力先定义成提供方接口，本地或其他后端各自实现，远程执行不必再复制一套。模型调用改按提供方路由，一个进程能对接多家提供方并按会话选模型，压缩时机跟着所选模型走。网页和桌面客户端共用同一宿主，界面区域由独立装载的插件注册组件。界面状态放在组件树之外，流式输出不会逐片重渲染。会话日志补记模型、系统提示词和工具参数，模型实际收到的请求可以重建，用量计量改从日志回放得出。网页接口上的方法能触发代码执行，所有路由因此共用一道来源检查。",
    "note": "",
    "items": [
     {
+     "slug": "api-browser-trust-boundary",
+     "gloss": "能触发代码执行的网页接口统一过一道来源检查，防止被本机网页滥用。"
+    },
+    {
      "slug": "client-plugin-loading-model",
-     "gloss": "客户端插件装载与热重载"
+     "gloss": "浏览器端插件按需装载并支持热重载，改界面不必重启宿主。"
     },
     {
      "slug": "cooperative-tool-cancellation",
-     "gloss": "注册表边界上的协作式工具取消"
+     "gloss": "取消信号由调用方持有并传入，工具自己决定怎样中断和收尾。"
     },
     {
      "slug": "gui-layering-and-rpc-protocol",
-     "gloss": "宿主与客户端按能力提供方分层"
+     "gloss": "宿主与网页、桌面客户端按能力提供方分层，用同一套消息协议对接。"
     },
     {
      "slug": "gui-web-client-architecture",
-     "gloss": "客户端插件树与无框架对象层"
+     "gloss": "客户端插件树把界面状态与 React 组件分开，流式输出不逐片重渲染。"
     },
     {
      "slug": "job-registry-seam",
-     "gloss": "任务注册表作为能力缝"
+     "gloss": "后台任务注册表拆出提供方接口，更换任务实现不必改动调用方。"
     },
     {
      "slug": "lsp-capability-seam",
-     "gloss": "LSP 能力缝与模型查询工具"
+     "gloss": "接入语言服务器后，智能体能按符号找定义和引用，而不只是文本匹配。"
     },
     {
      "slug": "provider-routed-llm-adapters",
-     "gloss": "按提供方路由的模型适配器"
+     "gloss": "每次请求按提供方和模型路由，新增模型不必再注册适配器。"
     },
     {
      "slug": "reconstructable-requests",
-     "gloss": "每个请求可从会话日志重建"
+     "gloss": "会话日志记下模型、系统提示词和工具定义，能重建模型实际收到的请求。"
     },
     {
      "slug": "slot-type-chain-implementation",
-     "gloss": "slot 体系标准与框架席位"
+     "gloss": "插件往指定界面区域注册组件时，渲染权限与所需数据由类型系统约束。"
     },
     {
      "slug": "subprocess-seam",
-     "gloss": "进程服务独立为能力缝"
+     "gloss": "启动和管理子进程从 bash 工具里拆出，后台进程与远程执行可复用。"
     },
     {
-     "slug": "zstandard-jsonl-session-logs",
-     "gloss": "会话日志采用压缩 JSONL"
+     "slug": "user-settings-seam",
+     "gloss": "用户配置有了统一的读写入口，网页设置页可修改配置而不用重启。"
     }
    ]
   },
   {
    "key": "2026-08",
    "name": "产品化",
-   "para": "产品化把交付边界推到运行时外层——profile 与 bundle 组合取代固定表层，dsh 统一应用启动，桌面端与 SDK 共用 dsh 运行时。数据层随之硬化——会话日志获得版本机制与句柄持久化，发布格式沿迁移链推进，未知历史事件被拒绝。浏览器令牌认证与出站代理策略补齐边界，code-mode 更名 PTC。",
+   "para": "这批改动处理部署后才暴露的问题：插件装不进另一个入口、升级后日志读不出来、代理设置不生效。启动组合原先写死在启动器里，三种入口各带一套层叠配置。改成可按部署安装的插件组合包（profile）后，装插件就能改变组合。专用应用入口自成生命周期，装进 profile 的插件到不了它。应用进程因此统一由 dsh 启动器负责组装与关闭，Python SDK 也改走这条入口。会话日志已随 alpha 版本发布，旧记录必须可读。日志带上整数版本号、升级链与流式迁移步骤。老读取器遇到不认识的格式会明确报错。浏览器接口改用启动令牌认证，出站请求在发出前统一装好代理。",
    "note": "",
    "items": [
     {
      "slug": "browser-token-authentication",
-     "gloss": "浏览器启动改用令牌认证"
+     "gloss": "浏览器接口改用启动令牌认证，不再仅凭请求来自本机就放行特权调用。"
+    },
+    {
+     "slug": "credential-records-and-authorization-flows",
+     "gloss": "凭据从单一环境变量密钥扩展为记录与授权流程，覆盖需要登录的凭据。"
     },
     {
      "slug": "electron-desktop-packaging-and-updates",
-     "gloss": "桌面应用打包并更新"
+     "gloss": "桌面应用内置运行时并可从应用内更新，用户无需自备 Node.js。"
     },
     {
      "slug": "handle-based-session-persistence",
-     "gloss": "会话持久化改走句柄"
+     "gloss": "会话持久化改为句柄接口，存储不再接管会话的创建与销毁。"
+    },
+    {
+     "slug": "outbound-proxy-policy",
+     "gloss": "出站请求在发出前统一装好代理，内置 fetch 也遵守代理环境变量。"
     },
     {
      "slug": "profile-plugin-bundles",
-     "gloss": "profile 插件组合包取代固定表层"
+     "gloss": "启动组合改成可安装的配置组合包，取代写死在启动器里的层叠配置。"
     },
     {
      "slug": "python-sdk-dsh-profile-runtime",
-     "gloss": "Python SDK 复用 dsh 运行时"
+     "gloss": "Python SDK 的私有运行时改由 dsh 启动流程托管，不再维护独立入口。"
     },
     {
      "slug": "released-session-format-migrations",
-     "gloss": "发布格式沿相邻迁移链演进"
+     "gloss": "已发布会话格式改用流式阶段迁移，避免整份日志一次性重写。"
     },
     {
      "slug": "rename-code-mode-to-ptc",
-     "gloss": "code-mode 更名为 PTC"
+     "gloss": "模型侧工具模式统一叫 PTC，传输层与界面文案不再各用一套名字。"
     },
     {
      "slug": "session-log-version-mechanism",
-     "gloss": "会话日志引入版本机制"
+     "gloss": "会话日志加上整数版本号和升级步骤，老运行时读到新格式会明确报错。"
     },
     {
      "slug": "single-dsh-application-launcher",
-     "gloss": "单一 dsh 启动应用 profile"
+     "gloss": "所有应用进程统一由 dsh 启动器负责组合、插件解析和关闭。"
     },
     {
      "slug": "standalone-sdk-minimal-profile",
-     "gloss": "sdk-minimal profile 成形"
+     "gloss": "极简 SDK 代理改为独立配置组合，显式列出所需插件而非靠筛选排除。"
     }
    ]
   },
   {
    "key": "2026-09",
    "name": "发布冲刺",
-   "para": "发布冲刺以发布闭环为主线：实验能力作为可选 bundle，Desktop 由共享 Web 应用承载，内置运行时并保留外部插件。插件安装走注册表并落到声明式 preset，Session 信封规范为 V3，工具调用按 callId 三阶段结算，定时消息用固定文本框架收口。",
-   "note": "9 月封存大扫除集中在 9-04 与 9-30，归档库多数条目在这两天入库冻结。",
+   "para": "这个月的改动集中在应用如何发布、插件如何装进当前配置，以及长会话和后台任务如何保持可恢复。桌面应用启动时不再重复安装已经打包的依赖，改为复用 Web 应用的后端，并保留普通 npm 插件安装。插件安装改为逐步引导，区分包名错误、已安装、路径不存在和注册表不可用；安装结果写入当前配置组合，侧栏页面负责查看和启停。会话事件统一为带位置声明的 V3 格式，工具调用按调用标识分成准备、派发和结果三步，参数生成后就能开始处理。到期提醒由宿主进程保存，重启后仍能发现，投递文本固定说明这是用户安排的定时消息。实验能力以可选插件组合包提供，桌面崩溃时保存完整诊断并生成报告。",
+   "note": "9 月的封存大扫除集中在 9-04 与 9-30，多数归档条目在这两天入库冻结。",
    "items": [
     {
      "slug": "declarative-agent-presets",
-     "gloss": "声明式 agent preset 定型"
+     "gloss": "让 Agent 预设由配置声明，避免多套目录和复制接口各自维护。"
     },
     {
      "slug": "desktop-bundled-runtime-and-external-plugins",
-     "gloss": "Desktop 内置运行时，外部插件保留"
+     "gloss": "桌面应用启动不再重复安装核心依赖，并保留外部插件安装能力。"
     },
     {
      "slug": "desktop-web-wrapper",
-     "gloss": "共享 Web 应用承载 Desktop"
+     "gloss": "桌面端复用 Web 应用的请求与模块加载，减少两套后端行为差异。"
     },
     {
      "slug": "experimental-capabilities-as-optional-bundles",
-     "gloss": "实验能力作为可选 bundle 发布"
+     "gloss": "实验能力作为可选插件组合包，用户可在插件页直接启用。"
     },
     {
      "slug": "experimental-cua-object-api",
-     "gloss": "CUA 对象独立于求值器归属"
+     "gloss": "桌面操作对象不再依赖求值器，输入处理可独立实现。"
+    },
+    {
+     "slug": "fatal-diagnostics-and-crash-reports",
+     "gloss": "桌面崩溃时保存完整诊断并生成报告，替代只显示末行的对话框。"
+    },
+    {
+     "slug": "host-schedule-storage",
+     "gloss": "定时消息由宿主保存，重启后无需加载全部会话即可发现。"
     },
     {
      "slug": "plugin-install-registries",
-     "gloss": "插件安装走注册表"
+     "gloss": "插件安装可选择注册表，避免默认源不可达时直接失败。"
     },
     {
      "slug": "plugin-management-in-the-web-sidebar",
-     "gloss": "插件管理移入 Web 侧栏"
+     "gloss": "已安装插件在侧栏管理，不再和设置弹窗各管一半。"
     },
     {
      "slug": "scheduled-message-framing",
-     "gloss": "定时消息使用固定框架文本"
+     "gloss": "到期提醒用固定文本说明这是用户安排的定时消息。"
     },
     {
      "slug": "tool-call-three-phases",
-     "gloss": "工具调用按 callId 分三阶段"
+     "gloss": "工具调用按调用标识分准备、派发和结果三步处理。"
     },
     {
      "slug": "v3-canonical-session-envelopes",
-     "gloss": "V3 规范 Session 事件信封"
+     "gloss": "会话事件统一为带位置声明的 V3 格式，避免读取方漏消息。"
     }
    ]
   },
   {
    "key": "2026-10",
    "name": "活跃前沿",
-   "para": "活跃前沿把运行时收口到作用域：授权、身份、投影与持久状态各自找到边界。CUA 用共享进程与 bundle 授权约束计算机使用；PTC 持久沙箱和脚本求值承接长任务；会话投影、历史流与分叉把读取语义定在可订阅边界。插件重组、凭据优先级与指令预算约束客户端扩展。决策均处现行状态。",
+   "para": "十月这批改动主要在解决运行时状态与插件扩展由谁负责的问题。计算机使用的多个调用共享原生进程，授权按应用标识和会话保存；保留状态的脚本执行进程在文件策略变化后失效并清理。保存的凭据优先于启动环境，无界面任务不加载交互式凭据库。配置组合重新组装时只替换已变化的插件模块，第三方插件包可以直接更新，官方集成不必先安装运行时也能被发现。会话历史的读取分成快照与订阅，普通复制会话不再被当成子代理，团队协作按会话开启。客户端插件按访问状态注册入口，也能贡献右键菜单，浏览器预览按正式配置组合启动。改后权限、历史与扩展入口都跟着具体会话或配置组合走，切换时不会互相干扰。",
    "note": "",
    "items": [
     {
+     "slug": "context-menu-contributions",
+     "gloss": "插件用声明式条目贡献右键菜单，无需提供组件。"
+    },
+    {
+     "slug": "cross-deployment-office-kit",
+     "gloss": "Office 技能在所有部署可用，运行环境由单一包提供。"
+    },
+    {
      "slug": "cua-shared-native-helper",
-     "gloss": "共享CUA进程按代理作用域保存状态"
+     "gloss": "多个计算机使用请求共享原生进程，状态按代理隔离。"
     },
     {
      "slug": "deepseek-official-model-listing",
-     "gloss": "官方路由跟随官方模型列表"
+     "gloss": "官方路由未自定义时跟随服务端模型列表，不必等待发版。"
     },
     {
      "slug": "independent-session-forks",
-     "gloss": "普通分叉不保留创建者关系"
+     "gloss": "普通分叉不再被当作子代理，避免错误启动和显示。"
+    },
+    {
+     "slug": "official-on-demand-bundles",
+     "gloss": "官方集成可被发现，用户不必先安装其运行时。"
     },
     {
      "slug": "persistent-ptc-sandbox",
-     "gloss": "持久沙箱保留状态并遵循文件策略"
+     "gloss": "保留状态的脚本进程在文件策略变化后失效并清理。"
+    },
+    {
+     "slug": "registry-bundle-updates",
+     "gloss": "第三方注册表组合包可直接更新，不必卸载再安装。"
+    },
+    {
+     "slug": "session-team-mode",
+     "gloss": "协作能力按会话开启，不再改动共享配置组合。"
+    },
+    {
+     "slug": "stored-credential-precedence",
+     "gloss": "界面保存的凭据优先于启动环境变量，避免被覆盖。"
     },
     {
      "slug": "websocket-permessage-deflate",
-     "gloss": "按消息压缩远程流WebSocket"
+     "gloss": "远程流共用连接启用按消息压缩，降低传输体积。"
     },
     {
      "slug": "when-access",
-     "gloss": "按访问状态注册能力开关"
+     "gloss": "客户端插件按当前访问状态开关入口和注册项。"
     }
    ]
   },
   {
    "key": "2026-11",
    "name": "命名与插槽",
-   "para": "命名和包裹决定扩展身份：subagent 名称记录在创建者目录中，创建者目录成为名称的落点。新增 hoc 插槽类型，插件通过插槽层层包裹宿主内容。新实验包命名不使用 experimental 前缀。决策均处现行状态。",
+   "para": "这个月的改动集中在扩展点与调用双方如何互相识别。模型此前用 36 字符的会话 id 寻址子智能体，难以准确复制，现在名称记录在创建者目录中；首页插件只有成为宿主内容的祖先才能收到空白处点击，于是新增 hoc 插槽类型；实验包不再带 experimental 前缀，迁入产品分组时不必重命名和改动所有导入。同一批还减少了重复实现。连接器账号在主程序端共用一份注册表。DeepSeek 各 API 的请求凭据改由一个服务统一发放。会话列表的变更请求状态改用批量简报。会话记录加入工作区根目录，切目录与切换检出不再混为一件事；压缩后延迟重建系统指令。",
    "note": "",
    "items": [
     {
+     "slug": "client-config-sync",
+     "gloss": "主程序端插件配置变更同步到浏览器，前端插件可直接获得更新。"
+    },
+    {
+     "slug": "computer-use-mcp-server",
+     "gloss": "Computer Use 改以 MCP 服务器提供，供其他智能体框架接入。"
+    },
+    {
+     "slug": "connector-account-registry",
+     "gloss": "连接器账号在主程序端共用一份注册表，插件页显示同一套账号区块。"
+    },
+    {
+     "slug": "deepseek-request-authentication",
+     "gloss": "DeepSeek 各 API 凭据统一由一个服务发放，消费方不再各自读取。"
+    },
+    {
+     "slug": "forge-status-briefs",
+     "gloss": "会话列表的变更请求状态改用批量简报，不再逐个拉取完整快照。"
+    },
+    {
      "slug": "hoc-slot-kind",
-     "gloss": "新增 hoc 插槽类型"
+     "gloss": "插件可成为宿主内容的祖先，从而收到空白处点击。"
+    },
+    {
+     "slug": "ptc-output-truncation",
+     "gloss": "程序化工具调用输出超预算时只截断日志，不中断程序，避免重复执行外部动作。"
+    },
+    {
+     "slug": "session-workspace-root",
+     "gloss": "会话记录工作区根目录，区分模型切换目录与切换 Git 检出。"
     },
     {
      "slug": "subagent-catalog-names",
-     "gloss": "名称记录在创建者目录中"
+     "gloss": "多智能体协作改用名称寻址，模型不用再抄写 36 字符的会话 id。"
     },
     {
      "slug": "unprefixed-experimental-package-names",
-     "gloss": "实验包命名不用 experimental 前缀"
+     "gloss": "实验包命名去掉 experimental 前缀，迁入产品分组时无需重命名和改导入。"
     }
    ]
   }
@@ -300,217 +372,217 @@
  "regions": [
   {
    "name": "Cordis 插件框架",
-   "desc": "Cordis 的判断是核心不享特权，agent 循环也作为插件立起。能力缝分开服务定义、提供方与消费方，事件域语义拆开 session 与 agent。服务、事件与存储都在作用域里登记。运行树检查、宿主运行时实例与消费方持有的卸载阶梯暴露生命周期。",
+   "desc": "Cordis 插件框架负责让系统的大部分功能以插件形式接入，而不是把智能体循环、工具、权限和界面固定在核心里；否则每增加一种能力都要修改核心。一项服务被拆成约定、实现和调用方三个角色，会话记录只保存事实、智能体事件负责实时通知，服务、事件和存储都登记在作用域下。工具用同一份参数结构描述服务模型请求和插件代码，参数在执行前再校验一次。这样插件能按智能体或部署范围替换实现、共享基础设施；运行树检查、宿主运行时实例和调用方持有的卸载流程，让插件在加载、替换和退出时行为可预期。",
    "items": [
     {
      "slug": "capability-seams",
-     "gloss": "能力缝分开定义、提供方与消费方"
+     "gloss": "把能力约定、具体实现和调用方拆开，替换实现不必改调用方"
     },
     {
      "slug": "microkernel-event-taxonomy",
-     "gloss": "事件分类支撑微内核扩展"
-    },
-    {
-     "slug": "structured-error-taxonomy",
-     "gloss": "错误按结构分类"
-    },
-    {
-     "slug": "runtime-arg-validation",
-     "gloss": "模型边界做运行时参数校验"
-    },
-    {
-     "slug": "custom-schema-dsl",
-     "gloss": "工具 schema 用自定义 DSL"
-    },
-    {
-     "slug": "tool-schemas-in-prompt-assembly",
-     "gloss": "工具 schema 进入提示词组装"
+     "gloss": "让钩子、压缩、沙箱、权限和界面等都能作为插件接入，无需改动核心"
     },
     {
      "slug": "event-domain-semantics",
-     "gloss": "session 记事实，agent 发实时"
+     "gloss": "明确会话记录只记已发生事实，智能体的实时事件单独走一条通道"
     },
     {
      "slug": "agent-scope-contexts",
-     "gloss": "agent 即注册作用域"
+     "gloss": "每个智能体拥有自己的工具、提示词和监听器，并共用部署层设施"
     },
     {
      "slug": "scoped-layers-store",
-     "gloss": "存储按作用域分层"
+     "gloss": "按作用域分层保存数据，让支持作用域的注册表不必各自实现同一套覆盖逻辑"
+    },
+    {
+     "slug": "custom-schema-dsl",
+     "gloss": "工具作者用一份带类型的结构定义参数，并自动得到模型所需的标准参数描述"
+    },
+    {
+     "slug": "runtime-arg-validation",
+     "gloss": "模型传来的工具参数在进入执行前按结构描述校验并给出可读错误"
+    },
+    {
+     "slug": "structured-error-taxonomy",
+     "gloss": "让跨插件边界的错误保留名称、错误码和原因，不再退化成字符串"
+    },
+    {
+     "slug": "tool-schemas-in-prompt-assembly",
+     "gloss": "提示词段落和工具列表由同一批插件在同一时刻组装并一起送给模型"
     },
     {
      "slug": "dispose-ladder-to-consumer",
-     "gloss": "卸载阶梯归消费方所有"
+     "gloss": "把进程卸载的等待、终止和强杀策略交给调用方，避免写死在一个服务里"
     },
     {
      "slug": "cordis-runtime-tree-inspection",
-     "gloss": "Cordis 运行树可检查"
+     "gloss": "开发者能在浏览器开发者工具里看到每个运行中的插件上下文和实时变化"
     },
     {
      "slug": "profile-plugin-host-runtime-instances",
-     "gloss": "profile 插件共享宿主运行时实例"
+     "gloss": "从配置组合安装的外部插件共享宿主已加载的运行时实例，避免重复加载"
     }
    ]
   },
   {
    "name": "Profile 与 Bundle",
-   "desc": "Profile 不再靠分叉运行时表达差异，而是把差异压缩为组合顺序。启动时按有序分层生成插件树，bundle 携带配置与代码，patch 链可替换任何一行。内置应用与 Python SDK 共享 dsh-base，统一经 dsh profile 启动；实时配置、解析代际、包刷新与清单失效归 profile 管理，官方按需 bundle 只被发现，而不被安装。",
+   "desc": "同一个程序要供内置应用和 Python SDK 使用，各入口需要的插件与配置并不相同。Profile 与 Bundle 把这些差异写成一套按顺序叠加的配置组合：组合包（bundle）携带自己的配置与代码，启动时合成为一棵插件树，配置项按来源顺序决定归属。它还管理用户数据目录、运行中的实时配置、解析结果代际和包刷新：安装或启用组合包后立即刷新解析并让旧清单失效，解析结果保存为不可变代际。所有内置应用和 Python SDK 都经 dsh profile 这一条启动路径进入，官方按需组合包只被发现而不预先安装。",
    "items": [
     {
      "slug": "package-hierarchy",
-     "gloss": "两级目录承载包层级"
+     "gloss": "按用途给包分组，避免从路径看不出包的角色。"
     },
     {
      "slug": "single-harness-home-resolver",
-     "gloss": "唯一解析器定位 harness home"
+     "gloss": "用户数据目录只由一处解析，避免两套目录约定互相冲突。"
     },
     {
      "slug": "configuration-source-ownership",
-     "gloss": "配置来源按顺序取得所有权"
+     "gloss": "规定各配置来源的先后顺序，被发现的文件不能越权决定覆盖哪一层。"
     },
     {
      "slug": "profile-plugin-bundles",
-     "gloss": "profile 由 bundle 组合成插件树"
+     "gloss": "用插件组合包代替启动器里写死的多层配置。"
     },
     {
      "slug": "single-dsh-application-launcher",
-     "gloss": "所有应用经 dsh profile 启动"
+     "gloss": "所有应用经同一启动器进入，安装的插件不会到不了专用入口。"
     },
     {
      "slug": "python-sdk-dsh-profile-runtime",
-     "gloss": "Python SDK 复用同一 dsh 运行时"
+     "gloss": "Python SDK 复用同一套启动与插件解析流程，不再另建入口。"
     },
     {
      "slug": "standalone-sdk-minimal-profile",
-     "gloss": "sdk-minimal 单 bundle 成树"
+     "gloss": "极简 SDK 单独成树，避免从完整组合里逐项排除不需要的插件。"
     },
     {
      "slug": "desktop-in-place-profile",
-     "gloss": "桌面就地修改 profile"
+     "gloss": "桌面端直接修改当前配置组合，省掉复制目录与回滚状态。"
     },
     {
      "slug": "profile-resolution-generations",
-     "gloss": "解析代际保存不可变结果"
+     "gloss": "把每次插件解析结果保存为不可变代际，避免选包结果随安装变化漂移。"
     },
     {
      "slug": "profile-owned-live-configuration",
-     "gloss": "实时配置保存在 profile"
+     "gloss": "运行中修改的配置留在所属配置组合，校验与使用读取同一来源。"
     },
     {
      "slug": "profile-package-refresh-and-manifest-invalidation",
-     "gloss": "包刷新并失效清单"
+     "gloss": "安装或启用组合包后刷新解析，并让旧清单立即失效。"
     },
     {
      "slug": "official-on-demand-bundles",
-     "gloss": "官方按需 bundle 只被发现"
+     "gloss": "官方集成只列出而不预先安装，用户启用时才承担运行时成本。"
     }
    ]
   },
   {
    "name": "Session 日志",
-   "desc": "Session 日志的承重墙是格式版本机制，事件溯源与持久化都为已发布格式的迁移服务。模型可见以已记录日志为前提，内嵌流、规范信封与原生校验逐代收紧。已提交世代不改不删，派生消息、回放与分叉只从日志推导。",
+   "desc": "Session 日志负责把一次会话保存成可回放的事件记录：对话消息、工具结果和模型请求都从这份记录推导。早期会话只存在内存里，示例 JSONL 插件只追加不读取，进程退出就可能丢失历史，因此加入持久化服务和共享写入协调器，后来改为每个会话自己的写入对象负责写入和释放。大量 token 级分片会让日志体积变大，存储改用压缩 JSONL 并把分片按行打包，仍保留每个分片作为独立事件。日志格式发布后，版本号、可忽略标记和迁移链让旧运行时遇到新格式时明确报错，已发布日志按步骤升级。统一的事件外层结构和读取时的原生校验保证不同读取方看到相同字段，普通分叉不再把复制历史误当成子代理委派。",
    "items": [
     {
      "slug": "event-sourced-sessions",
-     "gloss": "会话是一段只增不减的事件日志。"
+     "gloss": "每次会话变化都追加为事件记录，使历史可完整回放并推导派生消息。"
     },
     {
      "slug": "session-persistence",
-     "gloss": "持久化是基于会话事件的抽象服务。"
+     "gloss": "会话原先只在内存中，现由持久化服务把事件写成可读回的日志。"
     },
     {
      "slug": "shared-persistence-write-coordinator",
-     "gloss": "共享写入协调器统一持久化写入。"
+     "gloss": "多个会话同时写 JSONL 会冲突，共享写入协调器按会话串行调度写入、接管和排空。"
     },
     {
      "slug": "zstandard-jsonl-session-logs",
-     "gloss": "会话日志以压缩 JSONL 落盘。"
+     "gloss": "逐字保存事件会让重复键和模型文本放大存储，压缩 JSONL 保留追加读取并减小体积。"
     },
     {
      "slug": "packed-chunk-rows-by-default",
-     "gloss": "默认布局是打包分片行。"
+     "gloss": "每个 token 分片都带完整 JSON 壳会浪费空间，默认的打包行布局仍保留独立分片事件。"
     },
     {
      "slug": "session-log-version-mechanism",
-     "gloss": "日志版本机制支撑迁移与忽略。"
+     "gloss": "旧程序读到新格式可能静默读坏，版本号和升级器链让旧程序明确报不支持，新程序能升级。"
     },
     {
      "slug": "handle-based-session-persistence",
-     "gloss": "句柄式持久化接管会话写入。"
+     "gloss": "协调器原先包办接管与热重载，改为每个会话持有写入句柄后自行管理写入和释放。"
     },
     {
      "slug": "released-session-format-migrations",
-     "gloss": "已发布格式经相邻迁移链升级。"
+     "gloss": "格式 v0 已随 alpha 发布，整份迁移在超大日志上开销大，相邻迁移链按步骤升级已有文件。"
     },
     {
      "slug": "v2-embedded-assistant-streams",
-     "gloss": "v2 将完整助手流内嵌进消息。"
+     "gloss": "token 分片各做顶层事件会让日志行数暴涨，v2 将完整助手流内嵌进消息并保留顺序和用量。"
     },
     {
      "slug": "v3-canonical-session-envelopes",
-     "gloss": "v3 采用规范会话事件信封。"
+     "gloss": "同一事件在内存、存储和浏览器协议里写法不一，读取器可能漏消息；统一事件外层结构登记位置和字段。"
     },
     {
      "slug": "native-v4-read-validation",
-     "gloss": "v4 强制原生读取校验。"
+     "gloss": "工具结果改用新表示后，旧校验会丢字段；原生读取方在 v4 强制检查生命周期和消息语法。"
     },
     {
      "slug": "independent-session-forks",
-     "gloss": "普通分叉不保留持久创建者关系。"
+     "gloss": "普通分叉和子代理委派共用父子字段会误发通知或隐藏会话，普通分叉不再记录创建者关系。"
     }
    ]
   },
   {
    "name": "Capability Seam",
-   "desc": "能力缝的判断是换掉 provider 就换掉整块能力。文件系统与子进程共享执行世界，可整体指向远程沙箱；模型侧按 provider 路由适配器。能力缝复制到 LSP、后台任务、目录选择、计算机与浏览器操作，工具调用统一进入准备、派发、结果。",
+   "desc": "这个区域负责把可替换的运行能力从具体实现中分开：同一项能力由约定、实现和消费方接口三部分组成，替换提供方不必改动模型工具或插件。文件系统和子进程共同组成执行环境，可以整体指向远程沙箱；模型调用按提供方选择适配器，并用两个适配器校验流式输出约定。语言服务器查询、后台任务、目录选择以及计算机和浏览器操作按同样方式公开，工具调用按调用标识经过准备、派发和结果三个阶段。PTC（由模型编写并执行的程序）被放进受策略约束的沙箱，避免绕过文件与进程规则。",
    "items": [
     {
      "slug": "capability-seams",
-     "gloss": "服务角色切开能力边界。"
+     "gloss": "把能力约定、实现和消费接口分开，替换提供方时不改调用方。"
     },
     {
      "slug": "twin-llm-adapters",
-     "gloss": "适配器孪生验证模型边界。"
+     "gloss": "用两个适配器检验统一流式输出约定，避免只适配一家模型。"
     },
     {
      "slug": "filesystem-capability-seam",
-     "gloss": "文件系统能力成缝。"
+     "gloss": "让读写和编辑工具通过统一文件接口落到本地或远程后端。"
     },
     {
      "slug": "provider-routed-llm-adapters",
-     "gloss": "模型适配按提供方路由。"
+     "gloss": "按提供方路由模型，新增模型名时不必为每个名称注册适配器。"
     },
     {
      "slug": "lsp-capability-seam",
-     "gloss": "LSP 查询能力成缝。"
+     "gloss": "让模型查询程序符号，补上文本搜索无法识别的语义导航。"
     },
     {
      "slug": "subprocess-seam",
-     "gloss": "子进程执行独立成缝。"
+     "gloss": "把运行 bash 命令与管理子进程分开，避免两种变化互相牵连。"
     },
     {
      "slug": "job-registry-seam",
-     "gloss": "后台任务注册表成缝。"
+     "gloss": "把后台任务的运行和面向生产方、控制器的接口拆开。"
     },
     {
      "slug": "tool-call-three-phases",
-     "gloss": "工具调用分阶段流转。"
+     "gloss": "按调用标识管理准备、派发和结果，参数可提前开始处理。"
     },
     {
      "slug": "sandboxed-node-ptc-runtime",
-     "gloss": "PTC 运行于沙箱 Node。"
+     "gloss": "让模型编写的程序受会话沙箱约束，不能绕过工具策略直接读写。"
     },
     {
      "slug": "computer-use-provider-registration",
-     "gloss": "计算机操作注册提供方。"
+     "gloss": "允许桌面操作接入多个提供方，又阻止同一组合同时启用两个。"
     },
     {
      "slug": "browser-use-provider-registration",
-     "gloss": "浏览器操作注册提供方。"
+     "gloss": "让浏览器提供方各自工作，附加已登录浏览器时保留状态且不被并发占用。"
     },
     {
      "slug": "persistent-ptc-sandbox",
-     "gloss": "PTC 沙箱保留状态。"
+     "gloss": "保留状态的模型程序环境在文件策略变化时失效并停止后台工作。"
     }
    ]
   }

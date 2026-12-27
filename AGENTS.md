@@ -22,5 +22,6 @@
 - 改叙事 → `content/narrative.json`；改 chrome → `content/static.json`；上游有新笔记 → `extract.py` + `build.py`。
 - 上线 = push main + 重发 gh-pages（`deploy/gh-pages.sh`）。`deploy.yml` 仅手动触发。
 - AI 叙事分级：新月份自动合入；已有月份的改写须人工 `--apply`。
+- AI 提示词（角色、风格约束、规则与输出示例）统一放 `content/ai-prompts.json`，不写进 `tools/summarize.py`；改提示词不改代码。
 - 原型不进 main；定稿折叠进正式页后弃置。
 - 站点文案不得包含会话上下文（同步状态、落后提交数等操作信息）。
