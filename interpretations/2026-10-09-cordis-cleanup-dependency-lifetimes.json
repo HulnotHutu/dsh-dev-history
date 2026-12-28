@@ -1,0 +1,194 @@
+{
+ "noteId": "2026-10-09-cordis-cleanup-dependency-lifetimes",
+ "slug": "cordis-cleanup-dependency-lifetimes",
+ "date": "2026-10-09",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "在消费者清理完成前保持清理依赖可用",
+ "createdAt": "2026-12-28T00:42:13Z",
+ "why": "同一批清理函数会并发执行：一个还在等待消费者，另一个已经移除监听器或关闭资源。因此，只等待提供者最终释放所返回的承诺，无法保证资源在等待期间可用，关闭与插件替换都会受影响。",
+ "goal": "让每项必需资源的所有者，在消费者完成全部异步清理前保留该资源；先停止接收新工作，完成已接受的工作和最终发布，然后排空并释放。",
+ "idea": "核心做法是把清理排成显式所有权顺序：将实际清理函数组合成明确等待的序列，后一步等前一步的异步工作结束再启动。新工作准入与完成操作所需的依赖因此分开，准入和可选通知可以先停，依赖必须保持可用。返回的包装函数不收纳独立注册的 effect，监听器所有权跟随调用方上下文。清理过程保留取消与错误报告。",
+ "steps": [
+  {
+   "label": "准入与依赖分开",
+   "text": "卸载开始时先停止接收新工作与可选通知，同时保留完成已接受操作所需的依赖。这样后续环节仍能拿到必需的监听器与存储，不会在结束时立刻被切断。"
+  },
+  {
+   "label": "凭据写入排空",
+   "text": "凭据提供者区分新工作准入与已接受操作，关闭时不再接收新请求，却保留写入能力直到依赖者的提交排空，已接受的排队写入不会被拒绝。"
+  },
+  {
+   "label": "保留会话写入权",
+   "text": "Session 持久化保留路由、写入器与写所有权，直到所有生产者结束再执行最终排空。清理期间发出的工具结果与结束事件因此仍能进入写入器。"
+  },
+  {
+   "label": "提交观察器归属",
+   "text": "Authorization 让提交操作自己拥有观察器直到结果确定，或直接确认成功的 session.commit，同时给旧式直接写入的观察明确的生命周期。"
+  },
+  {
+   "label": "清理请求能力保留",
+   "text": "SSH 保留清理请求能力直到依赖者结束，依赖者完成进程终止与确认之后，才关闭 helper、socket 与 master。"
+  },
+  {
+   "label": "临时能力跟随进程",
+   "text": "Windows sandbox 在已准入进程存活期间保留临时能力，等进程真正停止后再撤销权限并移除临时目录，清理中的进程不会突然失去临时写入。"
+  },
+  {
+   "label": "存储先撤服务后关域",
+   "text": "Storage 关闭时先撤销服务并等待消费者，再关闭剩余的存储域；域排空期间保留后端存储单元，已接受的任务提交不会撞上已关闭的域。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "同级清理互相不等",
+   "reason": "根 fiber 释放会并发运行每个 fiber 的清理函数，同级清理因此可能同时发生。把清理组合成明确等待的顺序之后，后一步才可能等前一步的异步工作结束，仅靠注入或逆序调用做不到这一点。"
+  },
+  {
+   "problem": "等待最终释放并不保证可用",
+   "reason": "提供者最终释放返回的承诺只表示它将释放，不保证等待期间资源还在。把保留期限延到消费者结束，等待方才能确定所需资源在自己使用前不会被撤走。"
+  },
+  {
+   "problem": "停止准入连带切断依赖",
+   "reason": "做法把新工作准入与完成操作所需依赖分开，新工作和可选通知可以先停，依赖仍保持可用。已接受的操作因此不会在清理中途因资源被撤而失败。"
+  },
+  {
+   "problem": "一次失败就绕过余下清理",
+   "reason": "清理链保留取消与错误报告，并保证一次失败不会绕过余下清理。吞掉资源已关闭错误既无法恢复未路由的结果，还可能把成功的写入报告为失败。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "全局串行化被否决",
+   "text": "把所有清理函数全局串行化会改变无关生命周期，带来依赖死锁风险，还掩盖具体哪些操作需要哪些资源；显式组合可以在局部表达必要顺序。"
+  },
+  {
+   "title": "不等待完整存储重构",
+   "text": "逻辑会话重构可能移除对事件路由的依赖，但同一生命周期规则也影响凭据与 SSH；各所有者现在就能建立必要顺序，不必等全部架构阶段完成。"
+  },
+  {
+   "title": "关闭延迟与死锁风险",
+   "text": "错误组合依赖可能让关闭死锁或无限保留资源；延长提供者存活也会增加关闭延迟，但不能靠隐藏清理失败或丢弃最终写入来缩短。"
+  }
+ ],
+ "context_link": "本篇承接基于句柄的会话持久化：那篇确立了写所有权与存储格式，却允许根释放时丢失尚未发出的剩余事件，本提案有意收紧这条策略。持久化 PTY、Host 定时消息、账号登录与 Windows ACL sandbox 的决定继续生效，本篇只补充跨所有者的释放要求。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "cordis-cleanup-dependency-lifetimes",
+   "id": "2026-10-09-cordis-cleanup-dependency-lifetimes",
+   "title": "在消费者清理完成前保持清理依赖可用",
+   "date": "2026-10-09",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-10-09-cordis-cleanup-dependency-lifetimes.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "c766aad33f9e",
+   "chars": 6609
+  },
+  {
+   "doc_id": "D1",
+   "slug": "credential-records-and-authorization-flows",
+   "id": "2026-08-13-credential-records-and-authorization-flows",
+   "title": "凭据记录与授权 flow",
+   "date": "2026-08-13",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-13-credential-records-and-authorization-flows.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "1e4ee7702d22",
+   "chars": 5020
+  },
+  {
+   "doc_id": "D2",
+   "slug": "handle-based-session-persistence",
+   "id": "2026-08-27-handle-based-session-persistence",
+   "title": "基于句柄的会话持久化",
+   "date": "2026-08-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-27-handle-based-session-persistence.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "8a801c8fed0d",
+   "chars": 3567
+  },
+  {
+   "doc_id": "D3",
+   "slug": "deepseek-account-login",
+   "id": "2026-09-14-deepseek-account-login",
+   "title": "DeepSeek 账号浏览器登录",
+   "date": "2026-09-14",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-09-14-deepseek-account-login.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "93cc8c8bc3ab",
+   "chars": 4449
+  },
+  {
+   "doc_id": "D4",
+   "slug": "host-schedule-storage",
+   "id": "2026-09-16-host-schedule-storage",
+   "title": "Host 拥有的定时消息",
+   "date": "2026-09-16",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-09-16-host-schedule-storage.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "ca7add358a32",
+   "chars": 2477
+  },
+  {
+   "doc_id": "D5",
+   "slug": "persistent-pty-sessions",
+   "id": "2026-07-16-persistent-pty-sessions",
+   "title": "持久化 PTY 会话",
+   "date": "2026-07-16",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-07-16-persistent-pty-sessions.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "1a15e25b66dd",
+   "chars": 13095
+  },
+  {
+   "doc_id": "D6",
+   "slug": "windows-acl-restricted-token-sandbox",
+   "id": "2026-08-08-windows-acl-restricted-token-sandbox",
+   "title": "Windows sandbox rung: raw ACL restricted tokens over mxc and AppContainer",
+   "date": "2026-08-08",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-08-08-windows-acl-restricted-token-sandbox.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "7a62977beef6",
+   "chars": 6617
+  },
+  {
+   "doc_id": "D7",
+   "slug": "logical-session-storage-rebuild",
+   "id": "2026-09-06-logical-session-storage-rebuild",
+   "title": "逻辑会话与存储重建",
+   "date": "2026-09-06",
+   "category": "architecture",
+   "lifecycle": "rejected",
+   "status": "r",
+   "path": ".agents/notes/rejected/architecture/2026-09-06-logical-session-storage-rebuild.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "489f5da0640d",
+   "chars": 6185
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}

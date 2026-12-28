@@ -1,0 +1,13 @@
+{
+ "pending": [
+  "2026-07-19-required-cancellation-through-tool-capability-seams",
+  "2026-07-24-session-deletion",
+  "2026-07-28-storage-root-and-derived-medium-recovery",
+  "2026-07-29-durable-last-activity-index",
+  "2026-08-08-semantic-composer-chain-phases",
+  "2026-09-06-logical-session-storage-rebuild",
+  "2026-09-14-composer-model-and-draft-editor",
+  "2026-09-20-unified-typert-remote-metadata",
+  "2026-09-29-session-migration-follow-redirect"
+ ]
+}

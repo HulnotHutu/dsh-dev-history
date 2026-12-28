@@ -1,0 +1,124 @@
+{
+ "noteId": "2026-11-04-dsh-home-path-categories",
+ "slug": "dsh-home-path-categories",
+ "date": "2026-11-04",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "harness home 路径类别",
+ "createdAt": "2026-12-28T00:41:21Z",
+ "why": "各包原本在 DSH_HOME（用户数据根目录环境变量）下自行拼接路径。根目录里混着配置、会话记录、日志和下载内容，新插件也找不到该把文件放哪。部分负责方还手动解析主目录，liveshare 和迁移脚本对 DSH_HOME 的处理并不一致。",
+ "goal": "新服务或插件都能按用途找到明确的文件归属，新路径落在类别目录中。根目录不再混放配置、记录、日志与下载内容，所有类别仍在一个根目录内，测试和桌面端无需改覆盖方式。",
+ "idea": "方案保留单一 DSH_HOME 根目录，只借用 XDG 基础目录规范（桌面环境常见的路径分类规范）的类型做分组。类别有 config、data、state、cache、backup，均不读取 XDG_* 变量。类别按数据丢失后果划分，路径统一由路径函数 dshPath 生成且不创建目录。用户会直接编辑的顶层条目原位保留，其余旧条目先标明类别，迁移另附数据保留方案与升级指南。",
+ "steps": [
+  {
+   "label": "固定单一根目录",
+   "text": "所有类别都放在 DSH_HOME 内部，不读取 XDG_* 变量，也不把配置、数据拆到多个根目录。这样测试、SDK 和桌面端依赖的单一根目录覆盖仍然有效。"
+  },
+  {
+   "label": "按后果划分类别",
+   "text": "类别按数据丢失后的影响确定：配置进 config，用户成果与凭据进 data。跨运行但不属于用户成果的记录进 state，备份包进 backup；运行期类别 runtime 因无人使用而不设。"
+  },
+  {
+   "label": "提供路径函数",
+   "text": "dshPath 按类别和后续路径段返回主目录下的位置，只计算不创建目录，也支持传入显式配置的主目录。缓存路径函数 dshCachePath 等同于 cache 类别，现有顶层条目继续用 dshHomePath 构造。"
+  },
+  {
+   "label": "新路径登记归属",
+   "text": "新服务或插件构造路径时，第一段传负责方目录名，通常取去掉包名前缀的包名。路径必须经 dshPath 生成并落在某个类别目录中，日后可直接按负责方定位。"
+  },
+  {
+   "label": "保留约定条目",
+   "text": "用户会直接打开或脚本引用的条目留在根目录原位，包括 .env、AGENTS.md、skills、凭据、profiles（配置组合）和 sessions。profile 内部文件随 profile 保留，因为工具按相对路径访问它们。"
+  },
+  {
+   "label": "给旧条目标类",
+   "text": "没有用户约定的旧条目先逐项标出所属类别，例如 storages 和附件归 data，日志与上传索引归 state。它们暂不搬动，迁移留给单独的变更。"
+  },
+  {
+   "label": "迁移保留数据",
+   "text": "迁移其中任何条目时，都要一并提供保留现有用户数据的迁移步骤和升级指南。附件的迁移还需让旧位置保持可读，否则历史会话记录的绝对路径会失效。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "新路径缺少统一归属规则",
+   "reason": "dshPath 把类别作为第一层，调用方还要传入负责方目录名，位置就不再由各包随意决定。函数只返回路径、不创建目录，路径计算与实际写入分开，迁移和校验也更容易判断归属。"
+  },
+  {
+   "problem": "一次性搬迁会破坏现有主目录",
+   "reason": "用户直接编辑的顶层条目和脚本引用的位置原地保留，profile 内部按相对路径访问的文件也随 profile 留下。这样升级不会让旧主目录看起来为空，也不会改掉用户手动维护的文件名。"
+  },
+  {
+   "problem": "分类需求与单一根目录冲突",
+   "reason": "五类目录都建在同一个 DSH_HOME 下，不读取 XDG_* 变量。路径虽然分了类，测试、SDK 和桌面端仍只需覆盖一个根目录。分类只改变根目录内部的层次，不改变根目录本身。"
+  },
+  {
+   "problem": "类别边界缺少判断标准",
+   "reason": "类别不是按文件名随意指定，而是按数据丢失后的后果划分。state 只保存不属于用户成果的跨运行记录，backup 存放可随时清空的备份包。负责方按同一标准就能判断新文件该归哪类。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "过渡期两套目录并存",
+   "text": "在旧条目真正迁移之前，主目录里会并存新的类别目录和旧的顶层条目。使用者和脚本需要理解两套位置，直到每个条目都有带数据迁移方案的单独变更。"
+  },
+  {
+   "title": "附件迁移可能断链",
+   "text": "附件当前归入 data，但历史会话记录了附件的绝对路径。迁移 attachments 目录时，如果旧位置不再可读，已有会话就会找不到附件，因此迁移必须保留旧路径可读。"
+  },
+  {
+   "title": "手动解析逻辑仍在",
+   "text": "liveshare 和 migrate-sessions-to-v4 仍各自解析主目录，在各自被修改之前不会改用 dshPath。这段过渡期内，新规则无法约束这些旧调用点，路径行为仍可能不一致。"
+  }
+ ],
+ "context_link": "本决策接续「单一 harness home 解析器」：那篇已确定所有用户数据共用一个根目录，并把类别定义和顶层条目去留留给本篇。移除 SDK 项目工具链删掉了遥测包的独立主目录策略，使该解析器成为唯一策略；旧条目迁移则由后续迁移变更承担。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "dsh-home-path-categories",
+   "id": "2026-11-04-dsh-home-path-categories",
+   "title": "harness home 路径类别",
+   "date": "2026-11-04",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-11-04-dsh-home-path-categories.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "b51040ca6cf0",
+   "chars": 3762
+  },
+  {
+   "doc_id": "D1",
+   "slug": "single-harness-home-resolver",
+   "id": "2026-07-24-single-harness-home-resolver",
+   "title": "单一 harness home 解析器",
+   "date": "2026-07-24",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-07-24-single-harness-home-resolver.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "15f972abe0a4",
+   "chars": 2157
+  },
+  {
+   "doc_id": "D2",
+   "slug": "remove-sdk-project-toolchain",
+   "id": "2026-08-11-remove-sdk-project-toolchain",
+   "title": "移除 SDK 项目工具链",
+   "date": "2026-08-11",
+   "category": "simplification",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/simplification/2026-08-11-remove-sdk-project-toolchain.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "a18fdb0e4c17",
+   "chars": 2167
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}

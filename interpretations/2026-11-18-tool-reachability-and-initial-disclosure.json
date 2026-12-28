@@ -1,0 +1,134 @@
+{
+ "noteId": "2026-11-18-tool-reachability-and-initial-disclosure",
+ "slug": "tool-reachability-and-initial-disclosure",
+ "date": "2026-11-18",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "工具可达性与初始披露",
+ "createdAt": "2026-12-28T00:38:09Z",
+ "why": "两个根注册表每步完整披露所有可达工具，原生走 tools 字段。程序型根注册表（PTC）走 tools:sdk 章节，也就是生成的 SDK 声明段。按工具的声明说不出模型怎样调用工具，也说不清发现前能收到多少；deferLoading 只是按单一提供方机制命名。",
+ "goal": "每个可达工具都能用两个面向模型的维度描述，维度含义只取决于模型实际收到的内容，不由宿主或提供方传输的内容决定。",
+ "idea": "每个工具用两个独立维度描述：可达性说明模型能用什么方式调用，初始披露说明发现前能看到多少内容。两个维度都以模型实际收到的内容来定义，不由宿主或提供方传输的内容决定。每个已注册工具在每个步骤各解析出一个取值，两个根注册表读取同一次解析结果。",
+ "steps": [
+  {
+   "label": "工具注册与取值解析",
+   "text": "每个已注册工具在每个步骤为可达性和初始披露各解析出一个取值，两个根注册表读取同一次解析。被限制规则移除或由提供方省略的工具不可用，不进入这两个维度。"
+  },
+  {
+   "label": "可达性取值判定",
+   "text": "可达性取 native（原生）时，工具只能作为提供方工具调用。取 program（程序）时，只能在 run_code（提交程序执行的工具）内调用。取 both（两种方式）的含义尚未确定，需要具体用例再评估。"
+  },
+  {
+   "label": "初始披露取值判定",
+   "text": "初始披露按 none（不披露）、name、summary、full 决定发现前模型收到的内容。取 none 时什么都不给，取 full 时给出名称、描述、参数以及程序可达性下的返回类型。"
+  },
+  {
+   "label": "根注册表分别呈现",
+   "text": "原生根注册表通过请求的 tools 字段披露工具，PTC 根注册表通过 tools:sdk 章节披露。两者读取同一次解析结果，不再各自决定工具的可见内容。"
+  },
+  {
+   "label": "搜索发现工具",
+   "text": "每个可达工具都能被搜索，取 none 只表示它不在初始披露中出现。录制快照要求 none 工具在两个根注册表下都能被 tool_search（搜索工具）找到并随后调用。"
+  },
+  {
+   "label": "执行守卫与请求头",
+   "text": "守卫可以拒绝一次执行，但不改变可达性与初始披露的取值。原生激活按活跃工具请求头呈现，使执行阶段看到的能力与声明保持一致。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "调用方式与披露量混在一个声明",
+   "reason": "拆成两个正交维度后，工具可以独立选择调用方式与发现前可见量。取值只由模型收到的内容定义，宿主或提供方的传输细节不必写进声明，两种根注册表也因此有了统一的描述方式。"
+  },
+  {
+   "problem": "两个注册表各自决定可见内容",
+   "reason": "两个根注册表读取同一次解析结果，原生通道与 SDK 通道只按各自形式呈现。同一取值在两种注册表下含义一致，模型不会因通道不同而面对两套可见性规则。"
+  },
+  {
+   "problem": "不披露就等于不可调用",
+   "reason": "每个可达工具都可被搜索，none 只控制是否进入初始披露。模型可以先搜索发现工具再调用，所以隐藏初始内容不会把工具移出可达集合，搜索发现补上了这个环节。"
+  },
+  {
+   "problem": "执行期拒绝会改动声明取值",
+   "reason": "守卫只拒绝单次执行，不修改两个维度的取值。执行期策略因此不会反过来改写呈现层的结果，模型在后续步骤看到的可达性和披露级别保持稳定。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "发现会增加一次模型往返",
+   "text": "把内容推迟到发现阶段，模型要先发起一次搜索调用才能看到工具。搜索质量取决于工具名称和描述，名称或描述含糊的工具可能搜不出来。"
+  },
+  {
+   "title": "按步骤解析会改变声明前缀",
+   "text": "两个维度在每个步骤重新解析，工具可能在不同取值之间移动。模型看到的声明前缀随之改变，而提供方缓存依赖稳定的前缀，复用因此受影响。"
+  },
+  {
+   "title": "both 取值的语义尚未确定",
+   "text": "both 是适用于两种根注册表，还是在单个智能体上同时暴露两种调用形式，原文尚未定论。后者要重新评估早先移除混合呈现的决策，并给出具体用例与证据。"
+  }
+ ],
+ "context_link": "关于每个智能体使用一种工具调用形式的前序笔记已确定由根注册表决定调用方式。本篇在此基础上为每个可达工具补上调用方式与初始披露两个维度。注册表、运行时与嵌套调用规则仍由 PTC 笔记负责，配置选定哪个根注册表则归直接挂载注册表的笔记。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "tool-reachability-and-initial-disclosure",
+   "id": "2026-11-18-tool-reachability-and-initial-disclosure",
+   "title": "工具可达性与初始披露",
+   "date": "2026-11-18",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-11-18-tool-reachability-and-initial-disclosure.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "c0c7470ec585",
+   "chars": 1242
+  },
+  {
+   "doc_id": "D1",
+   "slug": "native-or-ptc-presentation",
+   "id": "2026-10-05-native-or-ptc-presentation",
+   "title": "每个 agent 使用一种工具调用形式",
+   "date": "2026-10-05",
+   "category": "simplification",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/simplification/2026-10-05-native-or-ptc-presentation.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "2fa574130386",
+   "chars": 719
+  },
+  {
+   "doc_id": "D2",
+   "slug": "ptc",
+   "id": "2026-06-15-ptc",
+   "title": "PTC——模型针对工具注册表编写 TypeScript",
+   "date": "2026-06-15",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-06-15-ptc.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "d0691acdc931",
+   "chars": 9256
+  },
+  {
+   "doc_id": "D3",
+   "slug": "direct-tool-registries",
+   "id": "2026-12-14-direct-tool-registries",
+   "title": "直接挂载原生和 PTC 工具注册表",
+   "date": "2026-12-14",
+   "category": "simplification",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/simplification/2026-12-14-direct-tool-registries.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "f7ac8a063493",
+   "chars": 954
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 25,
+  "verified": 25
+ }
+}

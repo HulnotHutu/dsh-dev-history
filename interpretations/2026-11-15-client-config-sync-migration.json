@@ -1,0 +1,134 @@
+{
+ "noteId": "2026-11-15-client-config-sync-migration",
+ "slug": "client-config-sync-migration",
+ "date": "2026-11-15",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "现有前端配置读取迁移到配置同步",
+ "createdAt": "2026-12-28T00:39:19Z",
+ "why": "配置同步落地前，需要 Host 配置的浏览器包各自实现读取方式。页面 Loader 创建条目时只传 name，配置文件里的 config 到不了浏览器。于是有的包把值写成页面全局变量，只在加载时读一次；有的借设置表单通道读取运行时值。",
+ "goal": "迁移后，Host 修改对应的 volatile 字段应无需刷新页面就在前端生效。A、C 两类包则不再导出前端 Config schema，也不再读取 Host 配置全局变量。",
+ "idea": "本笔记只盘点与规划，把三类旧读取方式改接到配置同步已提供的通道上。A 类字段改为 Host 声明的 volatile，前端改读同步值并删掉全局变量。B 类读自身条目改读同一同步值，读他人条目改用只读的按包名解析接口。C 类删掉前端 schema 与 Config 导出，类型统一放在包的 src/types.ts。",
+ "steps": [
+  {
+   "label": "盘点三类旧用法",
+   "text": "先把浏览器侧需要 Host 配置的包按三类盘出来：页面全局变量下发、借设置通道读运行时值、只在前端声明 schema。这一步只做记录与规划，不执行迁移。"
+  },
+  {
+   "label": "等待同步机制合入",
+   "text": "迁移必须等配置同步这项架构工作实现并合入之后才开始，此时本笔记仍只做规划。这样做是为了避免机制问题与每个包的语义判断混在同一次评审里。"
+  },
+  {
+   "label": "C 类先验证机制",
+   "text": "C 类包没有行为依赖，先删掉前端 schema 与 Config 导出，把类型移入 src/types.ts，改由 Host 面声明 volatile schema，用来验证机制可用。"
+  },
+  {
+   "label": "A 类逐包替换",
+   "text": "A 类逐包把字段改为 volatile，前端改读 SyncedConfig，并删掉对应的注入代码与页面全局变量。每个字段都要先确认语义可以变为运行时可变。"
+  },
+  {
+   "label": "B 类自身读取",
+   "text": "读取自身条目的插件改为读完同步下来的同一份配置，设置表单不再充当运行时读取通道，只保留写入与设置页呈现。"
+  },
+  {
+   "label": "B 类跨插件读取",
+   "text": "读取他人条目的插件改用一个只读接口，按包名取对方已接受的配置值，即 ctx.config.resolveConfigByPackage(packageName)，不再借设置通道间接读取。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "各包自行实现配置读取",
+   "reason": "迁移把三类读取都归到同一套同步值与一个只读解析接口上。包不再自己注入全局变量或借道设置通道，读取路径只有一条，行为也能统一验收。"
+  },
+  {
+   "problem": "页面加载时读一次就过期",
+   "reason": "字段声明为 volatile 后，Host 侧变化会被同步机制写入前端当前激活的配置对象，并通知订阅者。插件不重新挂载也能取到新值，所以不用刷新页面。"
+  },
+  {
+   "problem": "前端与 Host 两份声明漂移",
+   "reason": "C 类删掉前端 schema 与 Config 导出，类型只在包的 src/types.ts 一处供两面共用，volatile 声明只在 Host 面，浏览器不做校验，因此不存在第二份会漂移的声明。"
+  },
+  {
+   "problem": "机制与语义改动混在评审里",
+   "reason": "迁移排在架构机制合入之后，并按 C、A、B 的顺序逐包进行。机制本身的验证与每个字段能否变为运行时可变的判断因此拆成两步，每包改动可以单独核对。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "加载时的值变为运行时可变",
+   "text": "原本只在页面加载时读取一次的值，迁移后变成运行时可变，插件需要支持热更新，不能假设配置在自身生命周期内固定不变。这属于语义变化，逐包评估时必须确认。"
+  },
+  {
+   "title": "字段被纳入设置行受钉住影响",
+   "text": "字段改为 volatile 后会被设置表单纳入按环境保存的配置行，从而受实时配置中的钉住规则影响。这类字段的呈现与优先级都要按新规则重新确认。"
+  },
+  {
+   "title": "恢复参数早于同步可用",
+   "text": "connection 在自身激活前就需要恢复参数，这个时间点早于同步配置能够参与的时刻。因此这类参数不能随 A 类一并迁移，须单独评估首屏时序。"
+  }
+ ],
+ "context_link": "本篇承接前端插件配置同步：那篇负责机制本身，明确不迁移现有用法，只说明有三类旧用法可以改接到它上面。本篇接手盘点与顺序安排，把逐包替换排在其后，设置页与设置表单的整体调整留给后续笔记。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "client-config-sync-migration",
+   "id": "2026-11-15-client-config-sync-migration",
+   "title": "现有前端配置读取迁移到配置同步",
+   "date": "2026-11-15",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-11-15-client-config-sync-migration.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "aec934bdbcf0",
+   "chars": 2126
+  },
+  {
+   "doc_id": "D1",
+   "slug": "client-config-sync",
+   "id": "2026-11-15-client-config-sync",
+   "title": "前端插件配置同步",
+   "date": "2026-11-15",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-11-15-client-config-sync.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "5e6787478ac0",
+   "chars": 9836
+  },
+  {
+   "doc_id": "D2",
+   "slug": "session-retain-facets-and-recent-views",
+   "id": "2026-11-15-session-retain-facets-and-recent-views",
+   "title": "Session retain 子要素与最近访问会话",
+   "date": "2026-11-15",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-11-15-session-retain-facets-and-recent-views.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "ad93f56b422a",
+   "chars": 6906
+  },
+  {
+   "doc_id": "D3",
+   "slug": "client-plugin-loading-model",
+   "id": "2026-07-23-client-plugin-loading-model",
+   "title": "client 插件装载——惰性 factory、Cordis 生命周期与热重载",
+   "date": "2026-07-23",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-23-client-plugin-loading-model.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "854f01100488",
+   "chars": 13209
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}
