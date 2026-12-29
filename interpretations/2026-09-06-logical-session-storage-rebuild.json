@@ -1,0 +1,166 @@
+{
+ "noteId": "2026-09-06-logical-session-storage-rebuild",
+ "slug": "logical-session-storage-rebuild",
+ "date": "2026-09-06",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "rejected",
+ "title": "逻辑会话与存储重建",
+ "createdAt": "2026-12-29T03:34:54Z",
+ "why": "会话消费方直接依赖具体事件日志类、实时会话注册表、投影注册表和持久化句柄，这些依赖把逻辑行为、发布、存储与物理格式混在一起。新增会话或存储实现时，消费方、agent loop、持久化、查询、遥测与前端代码都要跟着改，所以必须先建立稳定的逻辑会话访问路径。",
+ "goal": "让消费方只依赖逻辑会话接口与稳定的会话服务入口，从而在替换或新增会话实现和存储实现时不必修改消费方代码。阶段一不增加第二个后端或第二套逻辑会话实现，只确立这个依赖方向。",
+ "idea": "方案把职责拆成三个接口：LogicalSession 描述有身份的事件会话及其追加、读取与派生视图；SessionService 负责创建、发布、查找、fork 与 flush；SessionStorage 拥有字节、修订、迁移、修复、批处理与写入器租约。实现按堆叠阶段推进，先固定接口并迁移消费方，再由服务接管构造发布、把持久化拆成读写角色，使替换实现时消费方无需改动。",
+ "steps": [
+  {
+   "label": "拆分阶段与评审",
+   "text": "先固定所有权模型与不变量，把接口定义、构造、消费方迁移和兼容性验证拆成独立子阶段，使每次评审只围绕一个主张推进。"
+  },
+  {
+   "label": "定义逻辑会话接口",
+   "text": "定义 LogicalSession，暴露会话身份、不可变创建元数据、fork 谱系、事件位置、已验证追加、不可变事件读取、有序 surface 与派生视图；抽象成员允许实现自选日志表示。"
+  },
+  {
+   "label": "分离游离构造",
+   "text": "无需发布即可验证、查询或检查日志的代码改用 createLogicalSession 或 restoreLogicalSession，得到不注册、不发实时会话事件的游离会话；实时会话仍从 ctx.sessions 获取。"
+  },
+  {
+   "label": "迁移生产消费方",
+   "text": "把存储、事件、agent、投影与全部生产消费方改为持有 LogicalSession；具体 Session 类及其静态构造器只作为 deprecated 源码兼容入口，现有内存实现仍是消费方持有的同一对象。"
+  },
+  {
+   "label": "守住行为不变量",
+   "text": "迁移期间 append 保持同步，先验证再变更、分配连续序号、冻结已接受事件并隔离观察者失败；存储返回的会话对象必须与监听器看到的一致，相同输入日志保持 header、fork 谱系与派生状态不变。"
+  },
+  {
+   "label": "服务接管构造发布",
+   "text": "后续阶段把会话构造与发布移入 SessionService，把持久化拆成 SessionStorage 下的读取器与写入器角色，在逻辑会话背后挂接存储与投影，并删除桥接名称。"
+  },
+  {
+   "label": "保持持久化契约",
+   "text": "持久化服务仍提供逐会话句柄：创建会话返回写句柄，打开已有会话也经句柄；历史读取只等准备阶段，写入打开复用准备结果并等发布完成。仅 JSONL 格式、写入器租约与只读迁移预备保持不变。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "消费方绑定具体类与存储",
+   "reason": "LogicalSession 固定逻辑会话操作，抽象成员让实现自选日志表示，具体成员只依赖抽象成员。消费方改为面向该接口后，新增会话或存储实现只需提供自己的实现，不必改动消费方。"
+  },
+  {
+   "problem": "接口迁移与生命周期迁移混淆",
+   "reason": "提案把类型与依赖迁移放在阶段一，把构造、发布和存储挂接留到后续阶段，并要求每阶段要么保持可观察行为，要么明确命名变化。每类改动因此有独立证据，避免一次替换实现时说不清行为变化的来源。"
+  },
+  {
+   "problem": "对象身份与事件值漂移",
+   "reason": "不变量要求存储返回的对象与监听器看到的是同一个对象，包装层不得替换身份；相同输入日志的 header、fork 谱系、firstLiveSeq、派生状态、消息历史与事件值保持不变。身份和值稳定，消费方在迁移中就不会观察到差异。"
+  },
+  {
+   "problem": "不发布查询污染实时会话",
+   "reason": "游离构造函数返回不注册、不发实时事件的会话，把无需发布的验证、查询和日志检查与实时会话分开。测试和检查不会因为一次读取就出现在实时注册表里，实时路径仍只由 ctx.sessions 提供。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "薄抽象隐藏生命周期缺口",
+   "text": "LogicalSession 只描述逻辑操作，发布与挂接尚未归 SessionService 时，替代实现无法参与；薄抽象还能在类型安全下隐藏生命周期缺口。同步 disposer 因此不得启动无人等待的异步关闭。"
+  },
+  {
+   "title": "存储分离的保证前提",
+   "text": "把持久化拆成读取器与写入器后，若实现把读取器当陈旧快照、丢失继承元数据、改变批处理，或在持久性完成前释放写入器租约，持久性保证会丢失；约定测试要覆盖新鲜度、关闭持久性、迁移预备与跨进程所有权。"
+  },
+  {
+   "title": "兼容入口需长期保留",
+   "text": "迁移仓库调用方后立即删除具体 Session 类会破坏外部开发者兼容性，却不能进一步改善仓库依赖方向。因此阶段一保留 deprecated 源码兼容入口，并用兼容测试持续验证旧导入与构造器。"
+  }
+ ],
+ "context_link": "这篇决策承接前序笔记：基于句柄的会话持久化确定逐会话句柄与进程内单写者，跨进程写租约把同一形态扩展到内核锁，历史迁移把读取准备与写入发布分开，仅 JSONL 决定让仓库只拥有一种权威物理格式。它保留这些决定并只重新分配职责，把最终发布前的清理顺序留给清理依赖生命周期笔记。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "logical-session-storage-rebuild",
+   "id": "2026-09-06-logical-session-storage-rebuild",
+   "title": "逻辑会话与存储重建",
+   "date": "2026-09-06",
+   "category": "architecture",
+   "lifecycle": "rejected",
+   "status": "r",
+   "path": ".agents/notes/rejected/architecture/2026-09-06-logical-session-storage-rebuild.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "489f5da0640d",
+   "chars": 6185
+  },
+  {
+   "doc_id": "D1",
+   "slug": "jsonl-only-session-persistence",
+   "id": "2026-08-30-jsonl-only-session-persistence",
+   "title": "JSONL-only first-party Session persistence",
+   "date": "2026-08-30",
+   "category": "simplification",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/simplification/2026-08-30-jsonl-only-session-persistence.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "56da884f9086",
+   "chars": 2145
+  },
+  {
+   "doc_id": "D2",
+   "slug": "handle-based-session-persistence",
+   "id": "2026-08-27-handle-based-session-persistence",
+   "title": "基于句柄的会话持久化",
+   "date": "2026-08-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-27-handle-based-session-persistence.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "8a801c8fed0d",
+   "chars": 3567
+  },
+  {
+   "doc_id": "D3",
+   "slug": "read-only-session-migration-preparation",
+   "id": "2026-09-05-read-only-session-migration-preparation",
+   "title": "历史 Session 在写入发布前提供只读迁移结果",
+   "date": "2026-09-05",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-09-05-read-only-session-migration-preparation.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "9734a28c8a47",
+   "chars": 9287
+  },
+  {
+   "doc_id": "D4",
+   "slug": "cross-process-session-write-lease",
+   "id": "2026-08-31-cross-process-session-write-lease",
+   "title": "跨进程会话写租约",
+   "date": "2026-08-31",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-08-31-cross-process-session-write-lease.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "9f1268db29b9",
+   "chars": 2115
+  },
+  {
+   "doc_id": "D5",
+   "slug": "cordis-cleanup-dependency-lifetimes",
+   "id": "2026-10-09-cordis-cleanup-dependency-lifetimes",
+   "title": "在消费者清理完成前保持清理依赖可用",
+   "date": "2026-10-09",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-10-09-cordis-cleanup-dependency-lifetimes.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "c766aad33f9e",
+   "chars": 6609
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 27,
+  "verified": 27
+ }
+}

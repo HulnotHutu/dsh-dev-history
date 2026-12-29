@@ -1,0 +1,166 @@
+{
+ "noteId": "2026-09-20-unified-typert-remote-metadata",
+ "slug": "unified-typert-remote-metadata",
+ "date": "2026-09-20",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "统一 Typert/Remote 元数据",
+ "createdAt": "2026-12-29T03:32:21Z",
+ "why": "离线 CLI 帮助与 MCP 工具发现要在连接受控 Host 前取得本地方法说明、输入解析器和 JSON Schema。旧做法靠提交生成文件和 ./remote-source 子路径交付这些信息，源码生成还另带清单与新鲜度规则。工具消费方又需要更严格的输入校验，却不能改变普通 Host 分发。",
+ "goal": "让普通 ESM 产物在无需运行中 Host 的情况下提供离线元数据，并把输入严格性交给消费方按需选择。",
+ "idea": "方案把每个端点收敛为一份静态方法规格（TypertRemoteMethodSpec），由纯入口工厂返回惰性类实例。实例构造只保存方法规格与显式传入的 Zod 运行时，索引、解析器和 JSON Schema 投影延后到首次读取。两种交付路径共用编译器无关模型，严格性由消费方在 input() 选择，Host 分发和结果校验保持不变。",
+ "steps": [
+  {
+   "label": "生成静态方法规格",
+   "text": "发射器为每个端点写入一份静态 TypertRemoteMethodSpec，并调用已发布纯入口 createTypertRemoteInfo 生成描述对象。该规格交给下一步的工厂实例持有。"
+  },
+  {
+   "label": "工厂返回惰性实例",
+   "text": "工厂返回真正的类实例，构造时只保留方法规格与生成产物显式传入的 Zod 运行时（用于 schema 校验），不构造 schema。调用方得到对象后，索引与解析器仍可延后。"
+  },
+  {
+   "label": "首次读取建立索引",
+   "text": "首次读取 descriptors 或 methods 时才构建并缓存一份共享索引。挂载或查询只触发这一步，不会提前构造输入 schema。"
+  },
+  {
+   "label": "选择输入策略",
+   "text": "直接方法的 input() 返回缓存值，唯一选项是 strict?: boolean。普通 codec 接受并剥离未知字段，strict: true 递归拒绝未声明字段。"
+  },
+  {
+   "label": "离线 CLI 先注册",
+   "text": "离线 CLI 在配置组合（profile）的元数据上下文（Context）中，于目标发现之前注册元数据，并在选择方法时使用 input({ strict: true })。帮助与参数解析因此不依赖连接 Host。"
+  },
+  {
+   "label": "调用方挂载元数据",
+   "text": "Browser 与 Node 调用方导入普通 ./remote 子路径，并在实际调用 Context 中挂载一次。执行调用时使用这个已挂载的命名空间方法。"
+  },
+  {
+   "label": "严格源码加载校验",
+   "text": "严格源码启动要求显式预构建，并通过加载器（Loader）加载普通 ./typert 子路径。加载器只校验静态 codec 规格及可调用的 input/invoke，注册时不调用选择器、解析器工厂或投影。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "离线帮助和发现依赖 Host 连接",
+   "reason": "普通 ESM 产物已携带静态方法规格和生成时传入的 Zod 运行时，读取元数据不需要激活 Host 服务。CLI 帮助与工具发现因此可以在连接前完成。"
+  },
+  {
+   "problem": "严格校验与普通分发改动冲突",
+   "reason": "严格路径由消费方在 input() 选择 strict: true，只切换解析视图。普通 codec 仍接受并剥离未知字段，Host 分发和唯一结果 codec 保持不变。"
+  },
+  {
+   "problem": "导入时构造投影会拖慢加载",
+   "reason": "工厂构造实例时不构造 schema，索引首次读取 descriptors 或 methods 才建立。每种输入策略的视图、具名解析器和 JSON Schema 投影也独立惰性缓存，注册时不会调用它们。"
+  },
+  {
+   "problem": "缺少可选投影阻断方法生成",
+   "reason": "文档和 JSON Schema 被设为可选。不支持的输入变体或结果投影各自记录 jsonSchemaError，同时保留解析器和独立文档；显式工具消费方再检查所需信息，缺少可选输出投影仍会解析输出。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "严格源码需显式预构建",
+   "text": "完整源码运行时元数据要求显式预构建；缺失或过期产物必须重新生成，而不是降低验证或另建一套手写 schema。这是方案明确接受的构建成本。"
+  },
+  {
+   "title": "下游迁移仍在进行",
+   "text": "完整下游配置组合仍需在对应 package 中完成，生成的元数据不代表每个下游操作或 CLI、MCP 应用都已迁移。"
+  },
+  {
+   "title": "有限回退不恢复约束",
+   "text": "无 descriptor 的有限回退支持基本调用，却无法恢复被擦除的字段、约束或工具文档。严格 descriptor 一旦被观察到，撤销后必须拒绝调用，不能降级到回退。"
+  }
+ ],
+ "context_link": "本篇接在 Typert Gateway 定向方法调用之后，统一元数据不再重复实现接收者查找、Gateway 分发与贡献生命周期，这些仍由那篇决策负责。交付机制及尚未完成的下游适配由编译器无关类型模型笔记记录。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "unified-typert-remote-metadata",
+   "id": "2026-09-20-unified-typert-remote-metadata",
+   "title": "统一 Typert/Remote 元数据",
+   "date": "2026-09-20",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-09-20-unified-typert-remote-metadata.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "39b9f022fa7e",
+   "chars": 10017
+  },
+  {
+   "doc_id": "D1",
+   "slug": "typert-remote-method-calls",
+   "id": "2026-08-02-typert-remote-method-calls",
+   "title": "Typert Gateway 定向方法调用",
+   "date": "2026-08-02",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-02-typert-remote-method-calls.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "ffbcedab88a7",
+   "chars": 30106
+  },
+  {
+   "doc_id": "D2",
+   "slug": "compiler-independent-typert-model",
+   "id": "2026-07-27-compiler-independent-typert-model",
+   "title": "编译器无关的 Typert 类型模型",
+   "date": "2026-07-27",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-27-compiler-independent-typert-model.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "e90db4733cdb",
+   "chars": 4958
+  },
+  {
+   "doc_id": "D3",
+   "slug": "published-source-and-docs",
+   "id": "2026-10-08-published-source-and-docs",
+   "title": "发布源码、映射与文档",
+   "date": "2026-10-08",
+   "category": "process",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/process/2026-10-08-published-source-and-docs.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "2c01c810eb6a",
+   "chars": 3042
+  },
+  {
+   "doc_id": "D4",
+   "slug": "peer-principal-and-remote-access",
+   "id": "2026-10-12-peer-principal-and-remote-access",
+   "title": "Peer 身份属性与 Remote 方法级访问控制",
+   "date": "2026-10-12",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-10-12-peer-principal-and-remote-access.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "862401951fcb",
+   "chars": 42887
+  },
+  {
+   "doc_id": "D5",
+   "slug": "remote-event-delivery",
+   "id": "2026-08-10-remote-event-delivery",
+   "title": "Remote 事件投递（ctx.remote.$on）",
+   "date": "2026-08-10",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-08-10-remote-event-delivery.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "b8474102c0ba",
+   "chars": 13358
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}

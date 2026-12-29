@@ -1,0 +1,152 @@
+{
+ "noteId": "2026-08-08-semantic-composer-chain-phases",
+ "slug": "semantic-composer-chain-phases",
+ "date": "2026-08-08",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "composer 链选举的语义阶段",
+ "createdAt": "2026-12-29T03:36:00Z",
+ "why": "浏览器的 conversation.composer 链（决定输入区由谁接管）先按一个全局数值给候选项排序，再取第一个匹配项。只读项数值最低，所以下方有待回答的问题或审批时，界面仍可能显示只读说明。同一个数值既决定候选项用于解决现有交互还是限制发起新工作，又决定同类内的先后，单纯调数值无法拆开这两层。",
+ "goal": "让浏览器端输入区由谁接管，改由语义上先解决交互、后受限的顺序决定：有待回答的问题或审批时呈现交互界面，等待解除后再回到只读说明，且不带来 token 开销、不使 KV Cache 失效。",
+ "idea": "conversation.composer 声明有序阶段元组：interaction 阶段完成已有等待，restriction 阶段阻止用户发起新工作，阶段含义归声明该链的领域所有。该链上每项注册都必须指名阶段，排序时先看阶段索引，再看阶段内的局部数值优先级和稳定注册顺序；未声明阶段的链照旧按数值排序。",
+ "steps": [
+  {
+   "label": "声明阶段元组",
+   "text": "conversation.composer 先定义两个阶段：interaction 让已经存在的等待完成，restriction 阻止用户通过普通输入区发起新工作。阶段词汇写在这条链的领域里，不放进通用 slot 框架，供后续注册方指明归属。"
+  },
+  {
+   "label": "元组进入注册路径",
+   "text": "编译期由 SlotMap 携带确切的阶段元组，供每项注册在登记时对照；运行时由 SlotSpec 重复同一元组，作为排序依据，让声明期与运行期的阶段信息保持同一份。"
+  },
+  {
+   "label": "注册阶段校验",
+   "text": "分阶段链上的注册若省略阶段，或指名了声明之外的阶段，注册立刻失败。没有声明阶段的链不受影响，继续按原有数值排序，也不获得任何新术语。"
+  },
+  {
+   "label": "候选项分派阶段",
+   "text": "问题与审批注册到 interaction 阶段，并保留问题排在审批之前的现有顺序；一次性或父级不可用时的只读处理器以普通局部优先级注册到 restriction 阶段，交给排序环节。"
+  },
+  {
+   "label": "按阶段排序选举",
+   "text": "排序环节依次使用阶段索引、局部优先级和稳定注册顺序，选出第一个返回匹配项的选择器。任何局部数值都无法让 restriction 越过 interaction，数值只在阶段内部决定次序。"
+  },
+  {
+   "label": "等待解除后重选",
+   "text": "用户答完问题或审批后，这次等待不再存在，链会重新选举一次，此时只读限制才会重新出现。完成已有等待不等于向一次性子级发送新消息，所以交互阶段必须排在前面。"
+  },
+  {
+   "label": "选举只依赖当前输入",
+   "text": "选举结果被限定为当前所有者传入属性与当前注册项的纯函数。资源释放、热模块替换后的重新注册、重新连接后的回放，都不能留下上一次当选的阶段。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "一个数值兼管两类决策",
+   "reason": "它把“先用哪类候选项”与“同类内谁先”拆成两层：阶段索引做第一层判断，数值只在阶段内比较。新注册的界面类型只需说明自己属于哪一层，不必猜测自己在全局数值尺度上的位置。"
+  },
+  {
+   "problem": "只读项挡住待答交互",
+   "reason": "问题与审批属于 interaction 阶段，只读说明属于 restriction 阶段，阶段次序使任何数值的只读项都无法越到它们前面。等待被解决后重新选举，只读说明才按规则再次出现。"
+  },
+  {
+   "problem": "全局框架承担领域词汇",
+   "reason": "阶段词汇由声明该链的领域定义，通用排序层只认阶段索引这一概念。未声明阶段的链照旧按数值排序，所以其他链既不继承输入区的术语，也不需要为新规则做迁移。"
+  },
+  {
+   "problem": "旧当选状态可能残留",
+   "reason": "选举被定义为当前属性与当前注册项的纯函数，而不是跨事件累积的状态。因此释放、替换或回放之后，重新计算出的当选者只取决于当时有哪些注册项，不会沿用已经不成立的界面。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "阶段名称可能变含混",
+   "text": "阶段名有可能取代真正的排序规则，逐渐变成说不清的标签。因此每条分阶段链都要写明简短的排序规则，并拒绝那些说不清自己属于哪个阶段的注册项。"
+  },
+  {
+   "title": "通用类型多出条件字段",
+   "text": "通用 slot 类型和已存储条目会多出一个条件字段，迁移不完整时代码可能在一处编译通过、运行时才失败。运行时重复声明阶段元组，正是为了让这种不一致能被机械拒绝。"
+  },
+  {
+   "title": "多交互排队未处理",
+   "text": "并发到达的问题与审批仍按单界面策略呈现，本提案只保留它们现有的先后顺序，不解决多个交互同时到达时如何排队留给下一个界面的问题。"
+  }
+ ],
+ "context_link": "本篇扩展 Web subagent 对话、Web 权限与审批、计划审阅三份约定，但不取代其中任何一项：审批和问题已各自作为按选择器路由的条目接管输入区，待回答问题由输入区收集回答、会话记录另设一行陈述结果。链内选举与运行时子级守卫相互独立，本篇不削弱该守卫。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "semantic-composer-chain-phases",
+   "id": "2026-08-08-semantic-composer-chain-phases",
+   "title": "composer 链选举的语义阶段",
+   "date": "2026-08-08",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-08-08-semantic-composer-chain-phases.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "90d5148bda8e",
+   "chars": 2248
+  },
+  {
+   "doc_id": "D1",
+   "slug": "ask-user-delegated-caller-guard",
+   "id": "2026-08-01-ask-user-delegated-caller-guard",
+   "title": "拒绝运行时中归属于其他 agent 的 subagent 向人类发起交互",
+   "date": "2026-08-01",
+   "category": "bug-fix",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/bug-fix/2026-08-01-ask-user-delegated-caller-guard.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "08e74607e71d",
+   "chars": 1791
+  },
+  {
+   "doc_id": "D2",
+   "slug": "web-permission-and-approval",
+   "id": "2026-07-23-web-permission-and-approval",
+   "title": "Web UI 权限预设与审批应答",
+   "date": "2026-07-23",
+   "category": "feature",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/feature/2026-07-23-web-permission-and-approval.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "638a29cf2400",
+   "chars": 3200
+  },
+  {
+   "doc_id": "D3",
+   "slug": "plan-review-presentation-intent",
+   "id": "2026-07-30-plan-review-presentation-intent",
+   "title": "计划审阅是一次决定，不是一道题",
+   "date": "2026-07-30",
+   "category": "feature",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/feature/2026-07-30-plan-review-presentation-intent.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "2adfa2459ea0",
+   "chars": 3685
+  },
+  {
+   "doc_id": "D4",
+   "slug": "ask-question-web-presentation",
+   "id": "2026-07-29-ask-question-web-presentation",
+   "title": "Ask-question Web 呈现",
+   "date": "2026-07-29",
+   "category": "feature",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/feature/2026-07-29-ask-question-web-presentation.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "13aec23362b5",
+   "chars": 3217
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}

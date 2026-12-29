@@ -1,0 +1,124 @@
+{
+ "noteId": "2026-09-14-composer-model-and-draft-editor",
+ "slug": "composer-model-and-draft-editor",
+ "date": "2026-09-14",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "Composer 与 DraftEditor 隔离的两阶段重构",
+ "createdAt": "2026-12-29T03:33:28Z",
+ "why": "同一个 Client 需要在不同视图中编辑同一 Session 的草稿和待发送附件。Lexical 的一个编辑器只能绑定一个 DOM root，多位置就要多实例。现有 shell 与 InputBar 把编辑、呈现、提交和恢复混在一起，直接做多实例会混淆代码提取与行为差异。",
+ "goal": "采用两个独立 PR（Pull Request）分开机械提取与行为修改。第一阶段只集中既有编辑实现，第二阶段只改行为。",
+ "idea": "整体做法是把结构准备和行为改动分开。第一阶段把编辑器运行时、编辑区呈现、视图绑定和拖放监听提取到各自位置，保留原调用顺序与状态归属。第二阶段才在同一位置加入共享 Composer 模型和每个视图独立的 DraftEditor，不改动第一阶段边界。",
+ "steps": [
+  {
+   "label": "提取编辑器运行时",
+   "text": "把 Lexical 创建、注册、投影、节点操作和清理从输入门面移到编辑器 runtime。现有 shell 创建该对象并委托调用，runtime 保管原 editor 与 NodeKey 映射，不决定能否编辑或提交。"
+  },
+  {
+   "label": "提取编辑区呈现",
+   "text": "把 InputBar 的文字区域 JSX 提取成 DraftEditor，不增加额外 DOM 包装。React 钩子、refs、依赖数组和 effect 顺序仍留在 InputBar，effect 只在原位置委托普通函数。"
+  },
+  {
+   "label": "分离视图绑定",
+   "text": "把 InputBar 的 focus、selection reveal、wheel、keymap 和 picker 绑定函数移到 view-binding，集中处理单个挂载视图的 DOM 交互与编辑器绑定。"
+  },
+  {
+   "label": "拆出拖放监听",
+   "text": "把附件组件中的 document drop effect 实现拆到 drop-events，由新模块负责 document 拖放监听的注册、路由和清理。"
+  },
+  {
+   "label": "限定行为阶段改动",
+   "text": "第一阶段完成后，第二阶段只允许在已提取的位置修改行为。新增文件、类型和测试可以增加，但禁止搬目录、改名、纯提取组件、重排测试或做格式清理。"
+  },
+  {
+   "label": "共享草稿模型",
+   "text": "第二阶段把草稿正文、语义引用和内容 revision 从单个 shell 提到与 Session 关联的共享 Composer 模型。任一视图编辑后，通过同一个响应式来源发布给所有视图。"
+  },
+  {
+   "label": "独立编辑实例",
+   "text": "每个挂载的 DraftEditor 独立持有 Lexical、DOM、NodeKey 映射、选区和输入法组合状态。两个 editor 各有自己的 DOM root，卸载一处不会解绑另一处。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "同一草稿要供多个视图编辑",
+   "reason": "共享模型保存与节点身份无关的文本和原子引用，每个编辑器只维护自己的 NodeKey 映射。编辑通过同一响应式来源发布，共享模型分配 revision，编辑器区分本地与外部变化。"
+  },
+  {
+   "problem": "单编辑器无法挂多个位置",
+   "reason": "Lexical 一个实例只能绑定一个 DOM root，所以每个挂载位置各建一个 DraftEditor。各实例持有自己的 DOM、选区和输入法状态，共享模型只提供草稿数据，卸载互不解绑。"
+  },
+  {
+   "problem": "结构与行为改动混在一起",
+   "reason": "第一阶段只移动当前已执行的逻辑，并保留原操作体、Hooks 和 effect 顺序，审查可以确认行为不变。第二阶段才改行为，差异集中在共享草稿和多实例逻辑。"
+  },
+  {
+   "problem": "迟到回调写到错误视图",
+   "reason": "共享模型用 revision 拒绝旧内容覆盖，卸载视图的回调不能改新稿。操作携带发起视图的临时身份，视图关闭后迟到的选择或焦点恢复不会转交给同 Session 的另一视图。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "第一阶段仍无多实例",
+   "text": "第一阶段完成后，同一 Session 仍不能挂载两个编辑器，picker 和 document drop 的原有限制也保留。这些限制要靠第二阶段的双实例行为测试才能关闭。"
+  },
+  {
+   "title": "目录隔离不等于状态隔离",
+   "text": "若后续把目录拆分误当成状态归属已分开，会出现两个 root 相互解绑、重复接收附件或焦点路由错误。这类错误只能在第二阶段用双实例行为测试暴露并关闭。"
+  },
+  {
+   "title": "行为阶段禁止结构整理",
+   "text": "第二阶段不能搬文件、改名、纯提取组件或重排测试。若行为实现仍需要结构准备，必须先补第一阶段或另加机械前置提交，行为提交不能夹带整理。"
+  }
+ ],
+ "context_link": "本篇细化编辑器隔离方案，并遵循 Client Session 与 UI 所有权规则，因此不重新定义 Session 引用、来源计数和视图目标。主区域与 Sidebar 并行挂载两个 Conversation 的能力由那套规则提供；草稿恢复决策只与编辑器隔离共享输入所有者归属，不实现多编辑器目标。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "composer-model-and-draft-editor",
+   "id": "2026-09-14-composer-model-and-draft-editor",
+   "title": "Composer 与 DraftEditor 隔离的两阶段重构",
+   "date": "2026-09-14",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-09-14-composer-model-and-draft-editor.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "ff56f4fa7400",
+   "chars": 5821
+  },
+  {
+   "doc_id": "D1",
+   "slug": "structured-draft-initialization",
+   "id": "2026-09-30-structured-draft-initialization",
+   "title": "草稿初始内容与结构化引用恢复",
+   "date": "2026-09-30",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-09-30-structured-draft-initialization.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "2facbd626f99",
+   "chars": 5105
+  },
+  {
+   "doc_id": "D2",
+   "slug": "client-session-references",
+   "id": "2026-09-15-client-session-references",
+   "title": "Client Session 引用、引用来源与 UI 状态",
+   "date": "2026-09-15",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-09-15-client-session-references.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "a013e642f50d",
+   "chars": 14243
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 26,
+  "verified": 26
+ }
+}
