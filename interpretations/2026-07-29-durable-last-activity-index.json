@@ -1,0 +1,194 @@
+{
+ "noteId": "2026-07-29-durable-last-activity-index",
+ "slug": "durable-last-activity-index",
+ "date": "2026-07-29",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "在会话索引中记录最后活动",
+ "createdAt": "2026-12-30T01:53:07Z",
+ "why": "冷会话的最近活动时间没有权威来源。它取自可选的投影缓存，而缓存异步写入且失败时直接降级；缺失或延迟会把刚收到 prompt 的会话排得过旧。文件修改时间（mtime）又记录每一次写入，打开会话追加边界也会刷新它，导致没有新对话的会话被提前。",
+ "goal": "让冷会话的最近活动时间有权威答案，冷路径无需打开日志或依赖投影缓存，就能给出与已附加路径一致的排序结果。",
+ "idea": "把最新真人 prompt 时间作为持久化约定的一部分。协调器看见每次追加并计算该值，后端把它写入列举本就会读取的会话索引。冷摘要直接取用，不必打开日志或询问缓存。写入时与折叠整份日志必须共用同一事件谓词。JSONL 日志格式因首行不可变改用伴随文件。旧日志缺失该值时按回退处理。",
+ "steps": [
+  {
+   "label": "统一事件谓词",
+   "text": "最新真人 prompt 时间只在来源类型为用户的 user/message（用户消息事件）上更新。写入批次时与折叠整份日志时必须共用一个导出的事件谓词或 reducer（归约函数）。这样能避免新消息来源变体让两套排序分叉。"
+  },
+  {
+   "label": "协调器计算时间",
+   "text": "协调器看得到每一次追加，并且本来就有按会话保存的状态。它因此在追加路径上计算最新真人 prompt 时间，再把结果交给后端持久化。"
+  },
+  {
+   "label": "后端持久化该值",
+   "text": "该值由后端持久化，成为持久化后端接口 PersistenceBackend 约定新增的要素。它不是各后端各自的本地账目，列举路径因此能在不打开日志时拿到它。"
+  },
+  {
+   "label": "JSONL 伴随文件",
+   "text": "随产品交付的 JSONL 后端决定存储约束。首行 header（日志头）在物化时一次写就，已提交字节绝不重写，追加修改 header 会违反持久性不变式。因此这个值改存到每会话一个伴随文件。"
+  },
+  {
+   "label": "冷摘要直接取用",
+   "text": "列出一个冷会话时，冷摘要函数 summarizeCold() 直接使用列举路径已经读到的元数据。它不打开日志，也不依赖投影缓存检查点，排序值不再受缓存是否存在或是否新鲜影响。"
+  },
+  {
+   "label": "旧日志回退",
+   "text": "没有这个字段的既有日志需要回退。回退到 mtime 能让它们保持现有准确度；回退到创建时间虽然诚实，却会重排选择器和会话树里的全部既有会话。"
+  },
+  {
+   "label": "外部后端前置条件",
+   "text": "仓库外后端若要把该值放进自己的索引，必须先为自身表示定义更新原子性、版本与恢复语义。本提案不规定它们的 schema（数据结构），只要求满足这些前提。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "冷路径没有权威时间",
+   "reason": "把时间放进列举已读取的会话索引后，冷路径的回答来自持久化记录，而不是可选缓存或文件系统。缓存缺失或延迟不再改变排序，排序值也不必通过打开日志获得。"
+  },
+  {
+   "problem": "写入刷新导致误提升",
+   "reason": "文件修改时间会因截断修复、合成收尾事件 closer 或拾起边界而刷新，打开会话就能前移。记录只在真人 user/message 上更新，非 prompt 写入不改变它，会话不会因被打开而提前。"
+  },
+  {
+   "problem": "冷热规则可能分叉",
+   "reason": "已附加摘要折叠整份日志，而存储字段按写入批次计算，两者对同一消息来源可能有不同归类。要求共用同一个导出的事件谓词或 reducer（归约函数），能让冷排序与已附加排序在定义上一致。这减少重启后才暴露的矛盾。"
+  },
+  {
+   "problem": "JSONL 首行不可改",
+   "reason": "JSONL 日志以追加方式打开，已提交字节绝不重写，改 header 会破坏持久性不变式。每会话伴随文件让活动时间可以独立更新，不必触碰不可变首行，因此能保住日志字节并持久化该值。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "共享谓词归属未定",
+   "text": "提案要求写入字段与已附加折叠共用同一个事件谓词，但没有定论由谁拥有。新消息来源若在写入和读取时归类不同，冷热排序会矛盾，而且只在重启后显现。"
+  },
+  {
+   "title": "伴随文件可能陈旧",
+   "text": "日志追加与伴随文件写入之间发生崩溃，会留下陈旧值，而且没有撕裂尾部标记可修复。每个消费方只能把伴随文件当作提示，这与 mtime 今天的地位接近。"
+  },
+  {
+   "title": "实现代价可能过高",
+   "text": "无论选哪种回退，升级都会让既有用户看到排序重排，选创建时间幅度更大。若剩余缺陷只是缓存缺失时的保守错序，诚实的结局可能是保留缓存回退，只记录决定而不实现字段。"
+  }
+ ],
+ "context_link": "本文承接「有界冷空白验证」：它移除了 mtime 排序，留下依赖缓存的过渡冷摘要。本文负责把该摘要变精确。格式选择受「会话持久化」仅追加、绝不重写不变式约束，写入通过「基于句柄的会话持久化」提供的写句柄追加路径完成。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "durable-last-activity-index",
+   "id": "2026-07-29-durable-last-activity-index",
+   "title": "在会话索引中记录最后活动",
+   "date": "2026-07-29",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-07-29-durable-last-activity-index.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "fccac422f951",
+   "chars": 2965
+  },
+  {
+   "doc_id": "D1",
+   "slug": "bounded-cold-blank-verification",
+   "id": "2026-08-13-bounded-cold-blank-verification",
+   "title": "有界验证冷空白会话",
+   "date": "2026-08-13",
+   "category": "bug-fix",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/bug-fix/2026-08-13-bounded-cold-blank-verification.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "c2b49c7646af",
+   "chars": 1849
+  },
+  {
+   "doc_id": "D2",
+   "slug": "handle-based-session-persistence",
+   "id": "2026-08-27-handle-based-session-persistence",
+   "title": "基于句柄的会话持久化",
+   "date": "2026-08-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-27-handle-based-session-persistence.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "8a801c8fed0d",
+   "chars": 3567
+  },
+  {
+   "doc_id": "D3",
+   "slug": "persistence-export-and-pre-release-trims",
+   "id": "2026-08-27-persistence-export-and-pre-release-trims",
+   "title": "持久化 export() 与预发布读取路径精简",
+   "date": "2026-08-27",
+   "category": "simplification",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/simplification/2026-08-27-persistence-export-and-pre-release-trims.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "e7a869f3d840",
+   "chars": 3535
+  },
+  {
+   "doc_id": "D4",
+   "slug": "bounded-session-persistence-write-batching",
+   "id": "2026-08-08-bounded-session-persistence-write-batching",
+   "title": "为会话持久化写入批处理设定上界",
+   "date": "2026-08-08",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-08-08-bounded-session-persistence-write-batching.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "5a52727d6b1d",
+   "chars": 3202
+  },
+  {
+   "doc_id": "D5",
+   "slug": "retain-ignorable-external-session-events",
+   "id": "2026-08-30-retain-ignorable-external-session-events",
+   "title": "为外部插件保留可忽略会话事件",
+   "date": "2026-08-30",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-30-retain-ignorable-external-session-events.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "a548567fe19e",
+   "chars": 2116
+  },
+  {
+   "doc_id": "D6",
+   "slug": "cordis-cleanup-dependency-lifetimes",
+   "id": "2026-10-09-cordis-cleanup-dependency-lifetimes",
+   "title": "在消费者清理完成前保持清理依赖可用",
+   "date": "2026-10-09",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-10-09-cordis-cleanup-dependency-lifetimes.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "c766aad33f9e",
+   "chars": 6609
+  },
+  {
+   "doc_id": "D7",
+   "slug": "logical-session-storage-rebuild",
+   "id": "2026-09-06-logical-session-storage-rebuild",
+   "title": "逻辑会话与存储重建",
+   "date": "2026-09-06",
+   "category": "architecture",
+   "lifecycle": "rejected",
+   "status": "r",
+   "path": ".agents/notes/rejected/architecture/2026-09-06-logical-session-storage-rebuild.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "489f5da0640d",
+   "chars": 6185
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 28,
+  "verified": 28
+ }
+}

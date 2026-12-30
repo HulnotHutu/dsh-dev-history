@@ -1,0 +1,194 @@
+{
+ "noteId": "2026-12-27-session-mode-availability",
+ "slug": "session-mode-availability",
+ "date": "2026-12-27",
+ "status": "i",
+ "category": "architecture",
+ "lifecycle": "implemented",
+ "title": "将会话模式选项与记录的预设 ID 分开",
+ "createdAt": "2026-12-30T01:48:45Z",
+ "why": "模式一旦从选择器移除，已有会话和定时任务仍可能引用它，删除声明甚至会让会话无法继续。直接改写存储中的 ID 也不安全，因为用户自己声明的同名模式会因此改变含义。",
+ "goal": "让可选模式名单与按 ID 挂载的预设声明各自管理，使旧会话仍能按原 ID 解析并继续运行，同时不改变用户声明的含义。",
+ "idea": "核心是把界面可见的模式名单与按 ID 挂载的预设声明分开管理。注册表同时提供可选名单和按 ID 解析的预设，界面只限制可见范围，日志继续保存原始选择 ID。当前运行会话时再按用户配置解析，跨版本会话转换不由已安装配置决定。",
+ "steps": [
+  {
+   "label": "拆分注册表职责",
+   "text": "预设注册表把可选模式名单与能按 ID 挂载的声明分开维护。移除某个模式的展示选项，不再等于删除可由旧记录引用的声明。"
+  },
+  {
+   "label": "收窄界面可见范围",
+   "text": "Web 与桌面端默认只显示智能体模式，会话模式界面单独管理聊天模式的可见性，用户手动选择优先于自动启用。"
+  },
+  {
+   "label": "保留完整名单出口",
+   "text": "其他客户端仍可从注册表取得完整的可选模式名单。界面上的默认收窄不会缩减这些客户端能够发现和配置的模式集合。"
+  },
+  {
+   "label": "部署直接指定模式",
+   "text": "SDK 生成器省略 Web 选择器的限制，部署方可以直接指定极简模式或传统模式。这样部署不必依赖 Web 界面的默认可见范围。"
+  },
+  {
+   "label": "保留原始选择 ID",
+   "text": "会话头、选择事件和导出都保留原始选择 ID。注册表只决定当前使用哪些插件运行会话，不改写历史记录中的标识。"
+  },
+  {
+   "label": "解析已记录模式",
+   "text": "运行时按用户配置声明解析模式，已有声明优先。没有创造模式声明时，已记录的创造模式会解析为传统模式，用于执行和展示。"
+  },
+  {
+   "label": "调用方按用途查询",
+   "text": "需要当前显示名称或执行预设时，调用方查询注册表；需要了解会话当时记录了什么原始选择时，调用方读取日志。两种查询分开，避免把历史 ID 当成固定含义。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "移除选项会让旧会话失效",
+   "reason": "注册表把界面可选名单和按 ID 挂载的声明分开，旧会话和定时任务引用的 ID 仍能找到对应声明继续执行。移除展示选项不再连带删除运行所需声明。"
+  },
+  {
+   "problem": "改写 ID 会改变用户声明",
+   "reason": "日志与会话头保留原始选择 ID，系统不把旧 ID 改写成新名字。运行时会按当前配置解析该 ID，用户自己声明的同名模式因此不会被系统改名覆盖。"
+  },
+  {
+   "problem": "界面收窄影响其他客户端",
+   "reason": "默认可见范围只在 Web 和桌面端界面收紧，其他客户端仍读取完整名单。SDK 生成器也允许部署直接指定极简或传统模式，不同入口可按需要共用同一注册表。"
+  },
+  {
+   "problem": "历史 ID 含义不固定",
+   "reason": "调用方按用途取信息，展示名称和执行预设查注册表，原始选择读日志。同一历史 ID 在不同配置下可以解析为不同预设，而记录本身仍保持原始选择。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "同一 ID 的含义随配置变化",
+   "text": "不同配置可能把同一历史 ID 解析为不同预设，调用方不能假定该 ID 永远表示同一模式。需要当前显示名称或执行预设时要查注册表，需要原始选择时要读日志。"
+  },
+  {
+   "title": "历史会话检查范围有限",
+   "text": "界面插件只检查当前使用的会话，不扫描全部已保存会话。这样能识别升级前导入的对话，也避免启动时遍历全部会话，但检查范围限于当前打开的会话。"
+  },
+  {
+   "title": "改写历史选择不可行",
+   "text": "仅凭保存的 ID 无法区分自定义声明和原内置模式。改写 ID 会使原配置无法再按该 ID 解析会话，因此会话头、选择事件和导出保留原始选择。"
+  }
+ ],
+ "context_link": "本篇承接已发布会话格式迁移的两条前提：预设更名要覆盖创建头部和每条选择事件，迁移不依赖已安装的预设列表。它也沿用当前配置组合中用户配置声明优先的规则，把跨版本会话转换继续交给格式迁移负责。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "session-mode-availability",
+   "id": "2026-12-27-session-mode-availability",
+   "title": "将会话模式选项与记录的预设 ID 分开",
+   "date": "2026-12-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-27-session-mode-availability.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "9256ecd5d86a",
+   "chars": 785
+  },
+  {
+   "doc_id": "D1",
+   "slug": "released-session-format-migrations",
+   "id": "2026-08-31-released-session-format-migrations",
+   "title": "已发布 Session 格式通过有状态流式 Stage 迁移",
+   "date": "2026-08-31",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "4f5966523cc8",
+   "chars": 16224
+  },
+  {
+   "doc_id": "D2",
+   "slug": "current-profile-plugin-management",
+   "id": "2026-09-14-current-profile-plugin-management",
+   "title": "Current-profile plugin management shares CLI transactions",
+   "date": "2026-09-14",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-09-14-current-profile-plugin-management.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "2aaa6b7bee77",
+   "chars": 2192
+  },
+  {
+   "doc_id": "D3",
+   "slug": "session-log-version-mechanism",
+   "id": "2026-08-10-session-log-version-mechanism",
+   "title": "Session log 版本机制：单调整数、升级器链、逐事件可忽略标记",
+   "date": "2026-08-10",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-08-10-session-log-version-mechanism.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "d31438a7fbde",
+   "chars": 2958
+  },
+  {
+   "doc_id": "D4",
+   "slug": "read-only-session-migration-preparation",
+   "id": "2026-09-05-read-only-session-migration-preparation",
+   "title": "历史 Session 在写入发布前提供只读迁移结果",
+   "date": "2026-09-05",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-09-05-read-only-session-migration-preparation.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "9734a28c8a47",
+   "chars": 9287
+  },
+  {
+   "doc_id": "D5",
+   "slug": "ptc",
+   "id": "2026-06-15-ptc",
+   "title": "PTC——模型针对工具注册表编写 TypeScript",
+   "date": "2026-06-15",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/feature/2026-06-15-ptc.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "d0691acdc931",
+   "chars": 9256
+  },
+  {
+   "doc_id": "D6",
+   "slug": "persistence-type-history",
+   "id": "2026-09-11-persistence-type-history",
+   "title": "目录内的持久化类型历史",
+   "date": "2026-09-11",
+   "category": "process",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/process/2026-09-11-persistence-type-history.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "c6fe8a0c742e",
+   "chars": 2680
+  },
+  {
+   "doc_id": "D7",
+   "slug": "config-only-hmr",
+   "id": "2026-09-19-config-only-hmr",
+   "title": "将 DSH HMR 限定为实时 profile 配置更新",
+   "date": "2026-09-19",
+   "category": "simplification",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/simplification/2026-09-19-config-only-hmr.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "9a44da4b8b0d",
+   "chars": 1530
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 27,
+  "verified": 27
+ }
+}

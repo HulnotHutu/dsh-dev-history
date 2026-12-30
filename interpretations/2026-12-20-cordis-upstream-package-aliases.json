@@ -1,0 +1,96 @@
+{
+ "noteId": "2026-12-20-cordis-upstream-package-aliases",
+ "slug": "cordis-upstream-package-aliases",
+ "date": "2026-12-20",
+ "status": "i",
+ "category": "architecture",
+ "lifecycle": "implemented",
+ "title": "插件以上游名称依赖 vendored Cordis 包",
+ "createdAt": "2026-12-30T01:51:35Z",
+ "why": "插件直接以 @deepseek-ai 名称导入随仓库内置的 Cordis 包，这些名称会写进配置、源码和类型声明。副本仍与上游有分叉，DSH 暂时不能依赖上游包；但等日后改回依赖上游包时，所有插件都要再次改依赖和导入，1.0 后就是破坏性变更。",
+ "goal": "让插件和 DSH 自身都以上游名称指代随仓库内置的 Cordis 包，依赖值用 npm: 别名（把上游名指向发布包）安装。这样改回依赖上游包只需替换依赖值，不必改插件源码。",
+ "idea": "核心是把上游名称与发布名称分开：依赖键写上游名称，值用 npm: 别名指向保留 @deepseek-ai 名称的发布包。一份名称配对表供配置组合（profile）解析、插件管理、随包插件绑定和类型分析比较名称，运行时两个名称指向同一模块实例。发布包名和版本不变，改回依赖上游包时只替换别名值与表项。",
+ "steps": [
+  {
+   "label": "限定别名范围",
+   "text": "在 dsh-official-bundles 的 CORDIS_PACKAGE_ALIASES 表中，把 cordis 等上游名称与 @deepseek-ai 发布包逐项配对。Loader 和 IM 包不设别名，因为上游已移除 Loader 名称，IM 包是自有分叉。"
+  },
+  {
+   "label": "写依赖别名",
+   "text": "在依赖里把键写成上游名称，值写成 npm: 别名并带上发布版本，例如 cordis 指向 npm:@deepseek-ai/cordis@^4.2.1。发布包仍保留原名称和版本。"
+  },
+  {
+   "label": "改源码引用",
+   "text": "插件源码改用上游名称导入，类型扩充也声明在 cordis 模块上。发布包的实际名称不出现在源码里，后续改回上游只需替换依赖的值。"
+  },
+  {
+   "label": "处理安装声明",
+   "text": "插件把 peer 依赖（由宿主提供的依赖）也写成别名形式，避免 npm 在普通版本范围下自动装上上游包。pnpm pack 改写依赖后，发布流程要恢复 peer 范围或显式写出它。"
+  },
+  {
+   "label": "解析声明名称",
+   "text": "加载配置组合时，App-boot 的解析若只看到两个名称之一，就用另一名称的运行时条目响应任意一个名称的请求，ESM 和 CommonJS 都覆盖。"
+  },
+  {
+   "label": "加载同一实例",
+   "text": "解析交给 Node 按声明的名称查找文件，因此两个名称最终加载同一个文件和同一个模块实例。Web shell 也用同一个命名空间对象在两个模块 id 下预置 Cordis。"
+  },
+  {
+   "label": "比较名称与兼容",
+   "text": "兼容性准入、插件管理器保护、随包插件绑定和类型分析器都查配对表比较名称。仍导入 @deepseek-ai 名称的旧插件，在声明 cordis 的安装上照常运行。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "改回上游时改动扩散到插件",
+   "reason": "依赖键和源码导入都写上游名称，发布包名只出现在安装值里。改回依赖上游包时替换别名值和配对表项，插件源码与类型扩充仍指向同一名称，改动不会扩散到每个插件。"
+  },
+  {
+   "problem": "两个名称需指向同一实例",
+   "reason": "App-boot 在只声明一个名称时用另一名称的运行时条目响应请求，Web shell 在两个模块 id 下预置同一对象。Node 再按声明名称查找文件，因此不同导入名共用同一模块实例，不会加载两套状态。"
+  },
+  {
+   "problem": "发布包名不能占用上游包名",
+   "reason": "npm 别名把对外导入名与实际发布名分开，发布包继续使用 @deepseek-ai 名称和 DSH 版本，不发布名为 cordis 的上游包。这样既避免占用上游包名，也让依赖能指向仓库构建的版本。"
+  },
+  {
+   "problem": "各处名称比较容易不一致",
+   "reason": "配对表放在已经保存已安装包列表、没有运行时身份的包装包里。配置组合解析、兼容性准入、插件管理器保护、随包插件绑定和类型分析都查同一张表，需要比较名称的组件就不会各自维护规则。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "插件需一次性迁移",
+   "text": "插件作者要一次性修改 package.json 的依赖键、源码导入和类型扩充。未修改的插件仍可加载，但当使用方只安装上游名称时，它的类型声明不再合并。"
+  },
+  {
+   "title": "未命中名称多查一次",
+   "text": "配置组合解析器和 Web 模块表遇到未命中的名称时要多查一次。实验性 webworker packer 为浏览器构建的 Worker 镜像只解析声明的名称，未声明的名称不会自动匹配。"
+  },
+  {
+   "title": "发布流程要修正改写",
+   "text": "pnpm pack 会把 peerDependencies 中的别名改写成 npm:@deepseek-ai/cordis@* 这类形式。仓库发布流程必须恢复 peer 范围或显式写出它，否则发布的依赖声明会偏离预期。"
+  }
+ ],
+ "context_link": "这篇笔记承接发布侧保留 @deepseek-ai 名称这一约束：随仓库内置的 Cordis 包仍用这个自有包名范围发布。它只处理插件如何声明和导入这些包，把改回依赖上游包时需要替换的内容集中到依赖别名值和名称配对表，插件源码与类型扩充无需再改。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "cordis-upstream-package-aliases",
+   "id": "2026-12-20-cordis-upstream-package-aliases",
+   "title": "插件以上游名称依赖 vendored Cordis 包",
+   "date": "2026-12-20",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-20-cordis-upstream-package-aliases.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "9883d53e8c76",
+   "chars": 2780
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 30,
+  "verified": 30
+ }
+}

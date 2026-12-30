@@ -1,0 +1,236 @@
+{
+ "noteId": "2026-12-27-workspace-file-permissions",
+ "slug": "workspace-file-permissions",
+ "date": "2026-12-27",
+ "status": "i",
+ "category": "architecture",
+ "lifecycle": "implemented",
+ "title": "工作区文件权限遵循写入宿主的 umask",
+ "createdAt": "2026-12-30T01:47:33Z",
+ "why": "构建或服务账号即使能进入项目目录，也读不到只限创建者访问的源文件；若所有输出默认允许共享，下载的附件又会对其他账号可读。两类文件对可见范围的要求相反，写入时没有明确的权限选择就无法同时满足。",
+ "goal": "不同用途的新文件获得各自合适的初始权限，已有文件在替换或移动后保持原有访问范围，调用方也无法用无条件写入覆盖已被删除的目标。",
+ "idea": "整体把权限决定拆成请求声明与执行主机落地两部分：调用方每次写入都必须给出新建权限位，创建文件的机器再结合自身 umask（新建文件的权限掩码）决定实际权限。写入过程先在私有目录中以 0600 权限暂存内容，发布前恢复最终权限；替换和移动沿用原文件权限，运行时校验与协议握手拦住旧式请求。",
+ "steps": [
+  {
+   "label": "握手版本校验",
+   "text": "握手时，SSH 协议版本 4 和执行主机协议版本 2.0 拒绝不兼容对端，避免旧版辅助进程只读顶层 expected 字段（可选守卫），或旧执行主机把整个选项对象当守卫而漏掉版本检查。"
+  },
+  {
+   "label": "调用方声明权限",
+   "text": "调用方发起写入时，即使预计替换已有文件，也必须传入 options.createMode（新建权限）；这九个权限位只在新建文件时使用，另有可选守卫决定本次写入是否放行。"
+  },
+  {
+   "label": "运行时校验请求",
+   "text": "TypeScript 无法检查收到的请求，因此 SSH 辅助进程和共享写入实现都在运行时校验权限与守卫；执行主机无法导入模块，写入函数内部自行检查权限范围。"
+  },
+  {
+   "label": "按用途请求权限",
+   "text": "在 POSIX 系统上，write 和 apply_patch（补丁应用工具）新建文件时请求 0644 权限，由创建文件的机器应用自身 umask；收到的即时消息附件则请求 0600 权限。"
+  },
+  {
+   "label": "私有目录暂存",
+   "text": "共享写入实现在权限为 0700 的私有目录中独占创建空文件，记录实际权限，再以 0600 权限写入内容；这样不用改动整个进程的 umask 也能阻止他人读取未写完内容。"
+  },
+  {
+   "label": "发布前恢复权限",
+   "text": "内容写完后，写入端在链接或重命名文件前恢复最终权限，再把暂存文件发布到目标位置，使目标文件拿到预设的访问范围。"
+  },
+  {
+   "label": "替换移动延续权限",
+   "text": "替换文件时保留目标文件的读、写和执行权限位，移动文件时保留源文件的这些权限位，因此已有文件不会因内容更新被重新定义访问范围。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "专用与共享文件需求相反",
+   "reason": "新文件既可能存放只给创建者看的数据，也可能要供团队共享；由调用方按用途显式给出新建权限，比按文本或字节内容类型猜权限可靠，避免私有文本泄露或共享二进制被锁住。"
+  },
+  {
+   "problem": "暂存内容暴露给其他账号",
+   "reason": "临时内容先写进 0700 私有目录中的独占文件，并以 0600 权限写入，其他账号既看不到未写完内容，也无法利用可预测的共享临时路径；发布前恢复最终权限，保护与共享得以分开。"
+  },
+  {
+   "problem": "替换可能误改已删除目标",
+   "reason": "无条件写入请求到达宿主之前，目标文件可能已被删除；强制调用方声明新建权限，再由可选守卫决定是否放行，主机就能区分创建与替换，避免把预期替换当成无条件覆盖。"
+  },
+  {
+   "problem": "旧请求绕过新权限约束",
+   "reason": "TypeScript 无法检查收到的请求，执行主机又不能导入模块，所以辅助进程、共享写入实现和写入函数都在运行时检查权限范围与守卫；握手阶段还会拒绝旧版本对端，避免旧格式漏掉检查。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "默认权限仍受宿主掩码影响",
+   "text": "POSIX 新文件请求 0644 后仍由宿主 umask 决定最终权限；在 umask 022 下，可遍历目录的用户能读取新建工作区文件，用户无法改掩码时只能靠私有目录保护。"
+  },
+  {
+   "title": "Windows 沿用目录继承",
+   "text": "Windows 没有与 POSIX 模式位对等的机制，新文件继续依赖目录权限继承，替换则保留目标的安全描述符；这些九位权限在 Windows 上不起作用。"
+  },
+  {
+   "title": "按内容猜权限被否决",
+   "text": "按内容类型自动选默认权限不足，因为文本和字节都可能含私有或共享数据；全部用 0600 会让共享项目每个文件都要单独改权限，写入后一律设 0644 又会覆盖更严格的 umask。"
+  }
+ ],
+ "context_link": "本篇承接前序文件系统决策：私有 0700 目录、独占临时文件和原子重命名已由那条路径规定，这里只补充新建权限及替换、移动的保留规则。Windows 的替换描述符保留交给 Windows DACL（访问控制列表）决策，早期权限选择记在归档笔记中。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "workspace-file-permissions",
+   "id": "2026-12-27-workspace-file-permissions",
+   "title": "工作区文件权限遵循写入宿主的 umask",
+   "date": "2026-12-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-27-workspace-file-permissions.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "9ca1aaff10b2",
+   "chars": 1166
+  },
+  {
+   "doc_id": "D1",
+   "slug": "filesystem-capability-seam",
+   "id": "2026-06-17-filesystem-capability-seam",
+   "title": "文件系统能力 seam——ctx.fs、本地后端与面向模型的文件系统工具",
+   "date": "2026-06-17",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-06-17-filesystem-capability-seam.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "4fa13ee43e06",
+   "chars": 9183
+  },
+  {
+   "doc_id": "D2",
+   "slug": "windows-fs-permissions",
+   "id": "2026-07-05-windows-fs-permissions",
+   "title": "Windows 写入权限语义：继承 DACL，而非权限模式位",
+   "date": "2026-07-05",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-05-windows-fs-permissions.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "f70405736fae",
+   "chars": 1226
+  },
+  {
+   "doc_id": "D3",
+   "slug": "capability-seams",
+   "id": "2026-06-13-capability-seams",
+   "title": "能力 seam——Service Definition / Service Provider / Consumer 角色",
+   "date": "2026-06-13",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-06-13-capability-seams.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "3e27b6285222",
+   "chars": 2261
+  },
+  {
+   "doc_id": "D4",
+   "slug": "file-context-as-event-gate",
+   "id": "2026-06-26-file-context-as-event-gate",
+   "title": "将 dsh-fs-observation-policy 改为事件门禁插件，而非方法接口",
+   "date": "2026-06-26",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-06-26-file-context-as-event-gate.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "8bf243966f54",
+   "chars": 12251
+  },
+  {
+   "doc_id": "D5",
+   "slug": "filesystem-directory-listing-seam",
+   "id": "2026-07-03-filesystem-directory-listing-seam",
+   "title": "为文件系统 seam 添加直接目录列举能力",
+   "date": "2026-07-03",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-03-filesystem-directory-listing-seam.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "b2bf79994a0c",
+   "chars": 1737
+  },
+  {
+   "doc_id": "D6",
+   "slug": "fsspec-style-fs-seam",
+   "id": "2026-06-26-fsspec-style-fs-seam",
+   "title": "拆分文件系统 seam——提供方文本变更操作与 dsh-fs-observation-policy 插件",
+   "date": "2026-06-26",
+   "category": "simplification",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/simplification/2026-06-26-fsspec-style-fs-seam.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "db06bbf5a310",
+   "chars": 7569
+  },
+  {
+   "doc_id": "D7",
+   "slug": "windows-atomic-write-dacl-preservation",
+   "id": "2026-07-19-windows-atomic-write-dacl-preservation",
+   "title": "Windows 原子文件替换期间保留 DACL",
+   "date": "2026-07-19",
+   "category": "bug-fix",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/bug-fix/2026-07-19-windows-atomic-write-dacl-preservation.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "bca8b8bcce95",
+   "chars": 1470
+  },
+  {
+   "doc_id": "D8",
+   "slug": "fs-tool-error-remedy",
+   "id": "2026-08-03-fs-tool-error-remedy",
+   "title": "陈旧版本错误在模型边界追加恢复指令",
+   "date": "2026-08-03",
+   "category": "feature",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/feature/2026-08-03-fs-tool-error-remedy.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "438d0302eccd",
+   "chars": 1363
+  },
+  {
+   "doc_id": "D9",
+   "slug": "result-time-applied-hunk-diffs",
+   "id": "2026-07-02-result-time-applied-hunk-diffs",
+   "title": "结果时刻的 applied-hunk diff 用于文件变更",
+   "date": "2026-07-02",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-02-result-time-applied-hunk-diffs.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "0de032f76a0f",
+   "chars": 3174
+  },
+  {
+   "doc_id": "D10",
+   "slug": "filesystem-tool-schemas",
+   "id": "2026-06-17-filesystem-tool-schemas",
+   "title": "文件系统工具 schema——面向模型的读/写/编辑接口形状",
+   "date": "2026-06-17",
+   "category": "feature",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/feature/2026-06-17-filesystem-tool-schemas.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "608dd9351f5c",
+   "chars": 4377
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 26,
+  "verified": 26
+ }
+}

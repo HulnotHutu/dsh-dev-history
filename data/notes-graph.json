@@ -282,9 +282,9 @@
    "path": ".agents/notes/archived/architecture/2026-06-17-filesystem-capability-seam.md",
    "zhPath": ".agents/notes/archived/architecture/2026-06-17-filesystem-capability-seam.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 4,
+   "inDegree": 5,
    "outDegree": 4,
-   "degree": 7
+   "degree": 8
   },
   {
    "id": "2026-06-18-agent-lifecycle-and-ownership-contracts",
@@ -702,9 +702,9 @@
    "path": ".agents/notes/archived/architecture/2026-07-05-windows-fs-permissions.md",
    "zhPath": ".agents/notes/archived/architecture/2026-07-05-windows-fs-permissions.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 0,
+   "inDegree": 1,
    "outDegree": 1,
-   "degree": 1
+   "degree": 2
   },
   {
    "id": "2026-07-05-windows-jsonl-durable-publish",
@@ -14731,8 +14731,8 @@
    "zhPath": ".agents/notes/archived/feature/2026-07-25-subagent-policy-inheritance.zh.md",
    "excerpt": "Status: implemented",
    "inDegree": 3,
-   "outDegree": 2,
-   "degree": 4
+   "outDegree": 3,
+   "degree": 5
   },
   {
    "id": "2026-07-25-workspace-ui-product-flow",
@@ -18431,6 +18431,27 @@
    "degree": 2
   },
   {
+   "id": "2026-08-28-auto-review",
+   "label": "每次工具调用前的实验性 Auto review",
+   "enTitle": "Experimental Auto review before each tool call",
+   "kind": "note",
+   "cluster": "feature",
+   "category": "feature",
+   "lifecycle": "archived",
+   "tags": [
+    "archived",
+    "feature"
+   ],
+   "created": "2026-08-28",
+   "archivedDate": "2026-11-10",
+   "path": ".agents/notes/archived/feature/2026-08-28-auto-review.md",
+   "zhPath": ".agents/notes/archived/feature/2026-08-28-auto-review.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 3,
+   "outDegree": 1,
+   "degree": 3
+  },
+  {
    "id": "2026-08-28-web-connection-recovery-control",
    "label": "Web 连接恢复控件",
    "enTitle": "Web connection recovery control",
@@ -19836,6 +19857,27 @@
    "inDegree": 1,
    "outDegree": 1,
    "degree": 1
+  },
+  {
+   "id": "2026-09-24-auto-review-user-approval-fallback",
+   "label": "Auto review 拒绝后请求用户审批",
+   "enTitle": "Auto review asks the user after a denial",
+   "kind": "note",
+   "cluster": "feature",
+   "category": "feature",
+   "lifecycle": "archived",
+   "tags": [
+    "archived",
+    "feature"
+   ],
+   "created": "2026-09-24",
+   "archivedDate": "2026-11-10",
+   "path": ".agents/notes/archived/feature/2026-09-24-auto-review-user-approval-fallback.md",
+   "zhPath": ".agents/notes/archived/feature/2026-09-24-auto-review-user-approval-fallback.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 2,
+   "outDegree": 1,
+   "degree": 2
   },
   {
    "id": "2026-09-24-fixed-rate-floor-one-minute",
@@ -27771,9 +27813,9 @@
    "path": ".agents/notes/implemented/architecture/2026-07-28-portable-execution-world-consumers.md",
    "zhPath": ".agents/notes/implemented/architecture/2026-07-28-portable-execution-world-consumers.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 2,
-   "outDegree": 1,
-   "degree": 2
+   "inDegree": 3,
+   "outDegree": 2,
+   "degree": 3
   },
   {
    "id": "2026-08-02-typert-remote-method-calls",
@@ -28086,9 +28128,9 @@
    "path": ".agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md",
    "zhPath": ".agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 2,
+   "inDegree": 3,
    "outDegree": 3,
-   "degree": 4
+   "degree": 5
   },
   {
    "id": "2026-09-05-read-only-session-migration-preparation",
@@ -28234,8 +28276,8 @@
    "zhPath": ".agents/notes/implemented/architecture/2026-09-14-current-profile-plugin-management.zh.md",
    "excerpt": "Status: implemented",
    "inDegree": 1,
-   "outDegree": 0,
-   "degree": 1
+   "outDegree": 1,
+   "degree": 2
   },
   {
    "id": "2026-09-14-deepseek-account-login",
@@ -28863,9 +28905,9 @@
    "path": ".agents/notes/implemented/architecture/2026-11-10-deepseek-request-authentication.md",
    "zhPath": ".agents/notes/implemented/architecture/2026-11-10-deepseek-request-authentication.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 1,
-   "outDegree": 1,
-   "degree": 2
+   "inDegree": 2,
+   "outDegree": 2,
+   "degree": 3
   },
   {
    "id": "2026-11-18-linked-worktree-git-directory-grant",
@@ -29220,8 +29262,92 @@
    "path": ".agents/notes/implemented/architecture/2026-12-20-auxiliary-models.md",
    "zhPath": ".agents/notes/implemented/architecture/2026-12-20-auxiliary-models.zh.md",
    "excerpt": "Status: implemented",
+   "inDegree": 0,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
+   "id": "2026-12-20-cordis-upstream-package-aliases",
+   "label": "插件以上游名称依赖 vendored Cordis 包",
+   "enTitle": "Plugins depend on vendored Cordis packages under their upstream names",
+   "kind": "note",
+   "cluster": "architecture",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "architecture"
+   ],
+   "created": "2026-12-20",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/architecture/2026-12-20-cordis-upstream-package-aliases.md",
+   "zhPath": ".agents/notes/implemented/architecture/2026-12-20-cordis-upstream-package-aliases.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 0,
+   "outDegree": 0,
+   "degree": 0
+  },
+  {
+   "id": "2026-12-25-deepseek-credential-sources",
+   "label": "DeepSeek account credential source - the account service registers its sign-in for the model API and authorizes Harness API requests itself",
+   "enTitle": "DeepSeek account credential source - the account service registers its sign-in for the model API and authorizes Harness API requests itself",
+   "kind": "note",
+   "cluster": "architecture",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "architecture"
+   ],
+   "created": "2026-12-25",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/architecture/2026-12-25-deepseek-credential-sources.md",
+   "zhPath": ".agents/notes/implemented/architecture/2026-12-25-deepseek-credential-sources.zh.md",
+   "excerpt": "Status: implemented",
    "inDegree": 1,
    "outDegree": 1,
+   "degree": 1
+  },
+  {
+   "id": "2026-12-27-session-mode-availability",
+   "label": "将会话模式选项与记录的预设 ID 分开",
+   "enTitle": "Offer session modes independently of recorded preset ids",
+   "kind": "note",
+   "cluster": "architecture",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "architecture"
+   ],
+   "created": "2026-12-27",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/architecture/2026-12-27-session-mode-availability.md",
+   "zhPath": ".agents/notes/implemented/architecture/2026-12-27-session-mode-availability.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 1,
+   "outDegree": 1,
+   "degree": 2
+  },
+  {
+   "id": "2026-12-27-workspace-file-permissions",
+   "label": "工作区文件权限遵循写入宿主的 umask",
+   "enTitle": "Workspace file permissions follow the writing host's umask",
+   "kind": "note",
+   "cluster": "architecture",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "architecture"
+   ],
+   "created": "2026-12-27",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/architecture/2026-12-27-workspace-file-permissions.md",
+   "zhPath": ".agents/notes/implemented/architecture/2026-12-27-workspace-file-permissions.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 0,
+   "outDegree": 2,
    "degree": 2
   },
   {
@@ -29372,27 +29498,6 @@
    "degree": 6
   },
   {
-   "id": "2026-08-28-auto-review",
-   "label": "每次工具调用前的实验性 Auto review",
-   "enTitle": "Experimental Auto review before each tool call",
-   "kind": "note",
-   "cluster": "feature",
-   "category": "feature",
-   "lifecycle": "implemented",
-   "tags": [
-    "implemented",
-    "feature"
-   ],
-   "created": "2026-08-28",
-   "archivedDate": null,
-   "path": ".agents/notes/implemented/feature/2026-08-28-auto-review.md",
-   "zhPath": ".agents/notes/implemented/feature/2026-08-28-auto-review.zh.md",
-   "excerpt": "Status: implemented",
-   "inDegree": 2,
-   "outDegree": 3,
-   "degree": 3
-  },
-  {
    "id": "2026-08-31-cross-process-session-write-lease",
    "label": "跨进程会话写租约",
    "enTitle": "cross-process session write lease",
@@ -29435,30 +29540,9 @@
    "degree": 1
   },
   {
-   "id": "2026-09-24-auto-review-user-approval-fallback",
-   "label": "Auto review 拒绝后请求用户审批",
-   "enTitle": "Auto review asks the user after a denial",
-   "kind": "note",
-   "cluster": "feature",
-   "category": "feature",
-   "lifecycle": "implemented",
-   "tags": [
-    "implemented",
-    "feature"
-   ],
-   "created": "2026-09-24",
-   "archivedDate": null,
-   "path": ".agents/notes/implemented/feature/2026-09-24-auto-review-user-approval-fallback.md",
-   "zhPath": ".agents/notes/implemented/feature/2026-09-24-auto-review-user-approval-fallback.zh.md",
-   "excerpt": "Status: implemented",
-   "inDegree": 2,
-   "outDegree": 2,
-   "degree": 2
-  },
-  {
    "id": "2026-10-18-headless-auto-review",
-   "label": "Headless 调用者对 Auto review 的授权",
-   "enTitle": "Headless caller authority for Auto review",
+   "label": "Headless 调用者对 Auto 模式的授权",
+   "enTitle": "Headless caller authority for Auto mode",
    "kind": "note",
    "cluster": "feature",
    "category": "feature",
@@ -29472,9 +29556,30 @@
    "path": ".agents/notes/implemented/feature/2026-10-18-headless-auto-review.md",
    "zhPath": ".agents/notes/implemented/feature/2026-10-18-headless-auto-review.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 2,
-   "outDegree": 2,
-   "degree": 2
+   "inDegree": 1,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
+   "id": "2026-11-10-auto-review-response-review",
+   "label": "Auto 模式依据完整对话审查每次回复",
+   "enTitle": "Auto mode judges each response from the whole conversation",
+   "kind": "note",
+   "cluster": "feature",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "feature"
+   ],
+   "created": "2026-11-10",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/feature/2026-11-10-auto-review-response-review.md",
+   "zhPath": ".agents/notes/implemented/feature/2026-11-10-auto-review-response-review.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 1,
+   "outDegree": 3,
+   "degree": 3
   },
   {
    "id": "2026-12-15-blocking-question-deadlines",
@@ -29661,9 +29766,9 @@
    "path": ".agents/notes/implemented/process/2026-08-10-npm-release-sequences.md",
    "zhPath": ".agents/notes/implemented/process/2026-08-10-npm-release-sequences.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 3,
-   "outDegree": 4,
-   "degree": 6
+   "inDegree": 4,
+   "outDegree": 5,
+   "degree": 7
   },
   {
    "id": "2026-08-26-published-dependency-faces",
@@ -29767,8 +29872,8 @@
    "zhPath": ".agents/notes/implemented/process/2026-12-02-pr-ci-job-concurrency.zh.md",
    "excerpt": "Status: implemented",
    "inDegree": 1,
-   "outDegree": 1,
-   "degree": 1
+   "outDegree": 2,
+   "degree": 2
   },
   {
    "id": "2026-12-13-reviewed-archive-deletions",
@@ -29807,6 +29912,27 @@
    "archivedDate": null,
    "path": ".agents/notes/implemented/process/2026-12-24-typescript-7-by-default.md",
    "zhPath": ".agents/notes/implemented/process/2026-12-24-typescript-7-by-default.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 1,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
+   "id": "2026-12-27-npm-oidc-publication",
+   "label": "dsh 与 vendor 通过 npm OIDC 发布，初始化与发版分开",
+   "enTitle": "Publish dsh and vendor through npm OIDC, initialized apart from releases",
+   "kind": "note",
+   "cluster": "process",
+   "category": "process",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "process"
+   ],
+   "created": "2026-12-27",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/process/2026-12-27-npm-oidc-publication.md",
+   "zhPath": ".agents/notes/implemented/process/2026-12-27-npm-oidc-publication.zh.md",
    "excerpt": "Status: implemented",
    "inDegree": 1,
    "outDegree": 1,
@@ -29960,6 +30086,27 @@
    "degree": 3
   },
   {
+   "id": "2026-12-14-share-local-shell-execution",
+   "label": "Bash 与 PowerShell 共享单次命令执行逻辑",
+   "enTitle": "Share one-shot command execution between Bash and PowerShell",
+   "kind": "note",
+   "cluster": "simplification",
+   "category": "simplification",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "simplification"
+   ],
+   "created": "2026-12-14",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/simplification/2026-12-14-share-local-shell-execution.md",
+   "zhPath": ".agents/notes/implemented/simplification/2026-12-14-share-local-shell-execution.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 1,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
    "id": "2026-12-26-transcript-restyle-counts",
    "label": "按理应改变的内容检查日常操作的样式重算",
    "enTitle": "Check what everyday operations restyle against what they are meant to change",
@@ -29976,9 +30123,9 @@
    "path": ".agents/notes/implemented/testing/2026-12-26-transcript-restyle-counts.md",
    "zhPath": ".agents/notes/implemented/testing/2026-12-26-transcript-restyle-counts.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 0,
+   "inDegree": 1,
    "outDegree": 0,
-   "degree": 0
+   "degree": 1
   },
   {
    "id": "2026-07-19-required-cancellation-through-tool-capability-seams",
@@ -40116,6 +40263,15 @@
    ]
   },
   {
+   "source": "2026-07-25-subagent-policy-inheritance",
+   "target": "2026-08-28-auto-review",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-07-25-workspace-ui-product-flow",
    "target": "2026-07-31-same-basename-workspace-adoption",
    "kind": "cites",
@@ -42595,6 +42751,15 @@
    ]
   },
   {
+   "source": "2026-08-28-auto-review",
+   "target": "2026-09-24-auto-review-user-approval-fallback",
+   "kind": "cites",
+   "count": 4,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-08-28-web-connection-recovery-control",
    "target": "2026-07-19-gui-web-client-architecture",
    "kind": "cites",
@@ -43387,6 +43552,15 @@
   {
    "source": "2026-09-23-language-neutral-default-workspace-naming",
    "target": "2026-09-20-default-workspace",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Problem"
+   ]
+  },
+  {
+   "source": "2026-09-24-auto-review-user-approval-fallback",
+   "target": "2026-08-28-auto-review",
    "kind": "cites",
    "count": 1,
    "sections": [
@@ -47416,6 +47590,15 @@
    ]
   },
   {
+   "source": "2026-07-28-portable-execution-world-consumers",
+   "target": "2026-12-14-share-local-shell-execution",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-08-02-typert-remote-method-calls",
    "target": "2026-10-08-published-source-and-docs",
    "kind": "cites",
@@ -47854,6 +48037,15 @@
    ]
   },
   {
+   "source": "2026-09-14-current-profile-plugin-management",
+   "target": "2026-12-27-session-mode-availability",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-09-14-deepseek-account-login",
    "target": "2026-08-13-credential-records-and-authorization-flows",
    "kind": "cites",
@@ -48216,6 +48408,15 @@
    ]
   },
   {
+   "source": "2026-11-10-deepseek-request-authentication",
+   "target": "2026-12-25-deepseek-credential-sources",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-11-18-linked-worktree-git-directory-grant",
    "target": "2026-10-29-windows-file-tool-directory-grants",
    "kind": "cites",
@@ -48412,6 +48613,42 @@
    ]
   },
   {
+   "source": "2026-12-25-deepseek-credential-sources",
+   "target": "2026-11-10-deepseek-request-authentication",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
+   "source": "2026-12-27-session-mode-availability",
+   "target": "2026-08-31-released-session-format-migrations",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
+   "source": "2026-12-27-workspace-file-permissions",
+   "target": "2026-06-17-filesystem-capability-seam",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Consequences"
+   ]
+  },
+  {
+   "source": "2026-12-27-workspace-file-permissions",
+   "target": "2026-07-05-windows-fs-permissions",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Consequences"
+   ]
+  },
+  {
    "source": "2026-06-15-ptc",
    "target": "2026-07-05-reconstructable-requests",
    "kind": "cites",
@@ -48576,37 +48813,10 @@
    ]
   },
   {
-   "source": "2026-08-28-auto-review",
-   "target": "2026-12-20-auxiliary-models",
-   "kind": "cites",
-   "count": 1,
-   "sections": [
-    "Decision"
-   ]
-  },
-  {
-   "source": "2026-08-28-auto-review",
-   "target": "2026-09-24-auto-review-user-approval-fallback",
-   "kind": "cites",
-   "count": 4,
-   "sections": [
-    "Decision"
-   ]
-  },
-  {
-   "source": "2026-08-28-auto-review",
-   "target": "2026-10-18-headless-auto-review",
-   "kind": "cites",
-   "count": 2,
-   "sections": [
-    "Decision"
-   ]
-  },
-  {
    "source": "2026-09-19-windows-acl-mandatory-integrity-confinement",
    "target": "2026-08-08-windows-acl-restricted-token-sandbox",
    "kind": "cites",
-   "count": 3,
+   "count": 4,
    "sections": [
     "Consequences",
     "Problem",
@@ -48614,25 +48824,16 @@
    ]
   },
   {
-   "source": "2026-09-24-auto-review-user-approval-fallback",
-   "target": "2026-08-28-auto-review",
+   "source": "2026-10-18-headless-auto-review",
+   "target": "2026-11-10-auto-review-response-review",
    "kind": "cites",
-   "count": 1,
-   "sections": [
-    "Problem"
-   ]
-  },
-  {
-   "source": "2026-09-24-auto-review-user-approval-fallback",
-   "target": "2026-10-18-headless-auto-review",
-   "kind": "cites",
-   "count": 1,
+   "count": 2,
    "sections": [
     "Decision"
    ]
   },
   {
-   "source": "2026-10-18-headless-auto-review",
+   "source": "2026-11-10-auto-review-response-review",
    "target": "2026-08-28-auto-review",
    "kind": "cites",
    "count": 1,
@@ -48641,8 +48842,17 @@
    ]
   },
   {
-   "source": "2026-10-18-headless-auto-review",
+   "source": "2026-11-10-auto-review-response-review",
    "target": "2026-09-24-auto-review-user-approval-fallback",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
+   "source": "2026-11-10-auto-review-response-review",
+   "target": "2026-10-18-headless-auto-review",
    "kind": "cites",
    "count": 1,
    "sections": [
@@ -48743,6 +48953,15 @@
    ]
   },
   {
+   "source": "2026-08-10-npm-release-sequences",
+   "target": "2026-12-27-npm-oidc-publication",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Consequences"
+   ]
+  },
+  {
    "source": "2026-08-26-published-dependency-faces",
    "target": "2026-10-14-experimental-dependency-policy",
    "kind": "cites",
@@ -48835,6 +49054,15 @@
    ]
   },
   {
+   "source": "2026-12-02-pr-ci-job-concurrency",
+   "target": "2026-12-26-transcript-restyle-counts",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
    "source": "2026-12-13-reviewed-archive-deletions",
    "target": "2026-07-26-frozen-agent-note-archive",
    "kind": "cites",
@@ -48846,6 +49074,15 @@
   {
    "source": "2026-12-24-typescript-7-by-default",
    "target": "2026-11-28-typescript-7-native-compiler",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Problem"
+   ]
+  },
+  {
+   "source": "2026-12-27-npm-oidc-publication",
+   "target": "2026-08-10-npm-release-sequences",
    "kind": "cites",
    "count": 1,
    "sections": [
@@ -48964,6 +49201,15 @@
   {
    "source": "2026-12-14-direct-tool-registries",
    "target": "2026-11-12-typescript-only-ptc",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
+   ]
+  },
+  {
+   "source": "2026-12-14-share-local-shell-execution",
+   "target": "2026-07-28-portable-execution-world-consumers",
    "kind": "cites",
    "count": 1,
    "sections": [
@@ -49722,41 +49968,41 @@
   }
  ],
  "meta": {
-  "generatedAt": "2026-12-27T14:49:13Z",
+  "generatedAt": "2026-12-30T01:46:22Z",
   "sourceDir": ".agents/notes",
   "scope": "cp 自 dsh 的全部带日期决策笔记原件（4 个生命周期 × 6 个类别，排除 AGENTS/README 与 .zh.md 副本）",
   "direction": "有向边 source -> target 表示 source 正文引用了 target（引用方向：引用者 -> 被引用文档；发展承接方向为反向 target -> source）",
   "idRule": "节点 id = 文件名主体 yyyy-mm-dd-topic；链接按相对文件路径精确解析",
   "counts": {
-   "nodes": 1481,
-   "edges": 2035,
+   "nodes": 1488,
+   "edges": 2046,
    "clusters": 6,
    "byLifecycle": {
-    "archived": 1312,
-    "implemented": 114,
+    "archived": 1314,
+    "implemented": 119,
     "proposed": 45,
     "rejected": 10
    },
    "byCategory": {
-    "architecture": 509,
+    "architecture": 513,
     "bug-fix": 201,
-    "feature": 400,
-    "process": 177,
-    "simplification": 128,
+    "feature": 401,
+    "process": 178,
+    "simplification": 129,
     "testing": 66
    }
   },
   "linkStats": {
-   "totalLinks": 6618,
-   "externalLinks": 99,
+   "totalLinks": 6665,
+   "externalLinks": 100,
    "anchorLinks": 31,
-   "langSwitchLinks": 1481,
-   "nonMdLinks": 1191,
+   "langSwitchLinks": 1488,
+   "nonMdLinks": 1200,
    "selfLinks": 0,
-   "noteLinkOccurrences": 2379,
-   "danglingNoteLinks": 313,
-   "fileLinks": 1124,
-   "totalAccounted": 6618
+   "noteLinkOccurrences": 2391,
+   "danglingNoteLinks": 316,
+   "fileLinks": 1139,
+   "totalAccounted": 6665
   },
   "danglingNoteTargetsTop": {
    "2026-09-10-desktop-web-wrapper.md": 15,
@@ -49779,13 +50025,6 @@
    "2026-09-21-experimental-capabilities-as-optional-bundles.md": 5,
    "2026-11-09-deferred-system-compaction.md": 5,
    "2026-06-11-event-sourced-sessions.md": 4
-  },
-  "sync": {
-   "mode": "incremental-sha256",
-   "added": 1314,
-   "updated": 267,
-   "unchanged": 2870,
-   "removedExcluded": 1074
   }
  }
 }
