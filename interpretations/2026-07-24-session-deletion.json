@@ -1,0 +1,180 @@
+{
+ "noteId": "2026-07-24-session-deletion",
+ "slug": "session-deletion",
+ "date": "2026-07-24",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "独立于移除工作区的持久化会话删除",
+ "createdAt": "2026-12-31T01:33:03Z",
+ "why": "移除工作区注册时，目录、会话和日志都会保留，所以用户无法借这一操作真正删掉会话。永久删除因此需要单独发起的显式操作，并且必须说清如何处理活跃写入方、后代与历史代际，以及派生索引。",
+ "goal": "让用户通过需要单独确认的 session.delete 操作永久删除会话及其指定后代；删除成功后，该会话 id 对后续读取不可用，派生索引也能清除它的条目。",
+ "idea": "永久删除被做成持久化层的独立操作，调用方必须显式确认。持久化层让删除与同一 id 的写入串行执行，并在写入前检查目标是否活跃、是否请求递归。递归删除按父子关系从叶到父推进；提交后通知派生索引清除条目，通知中断靠重建恢复，已删 id 对读取不可用。",
+ "steps": [
+  {
+   "label": "显式确认删除",
+   "text": "删除只能由单独确认的 session.delete 操作发起，由 SessionPersistence.delete(id) 实现。移除工作区会保留会话，不能当作删除确认，调用方必须明确表达破坏性意图。"
+  },
+  {
+   "label": "写入前检查条件",
+   "text": "进入写入前，持久化层检查任一目标是否仍活跃；只要有一个活跃就拒绝删除，调用方必须先单独停止这些工作。目标不是叶节点且没有显式请求递归时，也同样拒绝。"
+  },
+  {
+   "label": "串行化与目标校验",
+   "text": "删除与同一 id 的写入串行执行，避免两者交错；未知目标被拒绝，尚未真正建成的创建意图被取消，防止删掉之后又被迟到的写入重新建出同 id 会话。"
+  },
+  {
+   "label": "确定后代与顺序",
+   "text": "显式递归时，按持久化的父子关系确定后代，独立分叉出来的节点也计入。删除从叶节点开始向父节点推进，中断后仍能继续，也不会留下指向已删父节点的引用。"
+  },
+  {
+   "label": "提交并停用目标",
+   "text": "删除提交后，成功删除的 id 对后续读取不可用，读取方不会再看到这个会话。这一步把删除结果固定下来，之后由通知环节处理派生索引里的对应条目。"
+  },
+  {
+   "label": "通知派生索引",
+   "text": "提交后由 session-persistence/deleted 删除通知让派生索引清除对应条目。通知如果中断，索引必须能通过重建恢复，不能留下指向已删会话的过期条目。"
+  },
+  {
+   "label": "中断后的重试",
+   "text": "删除中断后可以重试并继续未完成的部分；由于按叶到父的顺序执行，重试时跳过已经移除的后代，遇到其他故障则停止，不继续重试。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "移除工作区不是删除确认",
+   "reason": "移除注册后目录、会话和日志都还在，也仍可恢复，把它当作破坏性确认会删掉用户没有要求删除的数据。删除改由单独确认的操作发起，用户批准的对象就是删除本身。"
+  },
+  {
+   "problem": "删除与并发写入交错",
+   "reason": "删除与同一 id 的写入串行执行，两者不会交错；写入前又拒绝活跃目标、取消未建成的创建意图，并让已删 id 对读取不可用。迟到的写入因此不能再把已删会话变回可见。"
+  },
+  {
+   "problem": "父引用悬空与中断残留",
+   "reason": "按先叶后父的顺序删除，任何一步中断时父节点都还在，不会留下指向已删父节点的引用。重试可以跳过已移除的后代，遇到其他故障则停止，中断后的继续执行因此不会重复破坏。"
+  },
+  {
+   "problem": "派生索引留下过期条目",
+   "reason": "索引是从会话派生的数据，删除提交后由通知让它清除条目；通知不是唯一保障，因为索引可以重建。即使通知中断，重建也能把过期条目清掉，删除不必等通知必达。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "本地活跃判断并不充分",
+   "text": "删除前只检查本机的活跃写入方，本地没有活跃 agent 并不能排除远端写入，所以活跃检查不足以单独保证安全。跨进程互斥虽被列为要求，仍需按存储介质实现。"
+  },
+  {
+   "title": "旧代际可能重新可见",
+   "text": "只删除最新代际可能让旧代际重新可见，所以物理删除还要等待明确的保留决策；历史代际在正常迁移和移除工作区时也必须保留。"
+  },
+  {
+   "title": "由存储层取消活跃工作",
+   "text": "让持久化层直接取消运行中的工作被否：这会让存储操作依赖智能体运行时，也无法确认其他进程已经释放写入句柄。活跃目标只能由调用方先停止。"
+  }
+ ],
+ "context_link": "工作区身份与存储的决策指出，移除注册会保留目录、会话和日志，会话删除留给独立提案，本篇正承接这个缺口。后代判断沿用普通分叉（fork）与子代理既有的父子记录，索引恢复则沿用派生介质损坏时删除后重建的规则。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "session-deletion",
+   "id": "2026-07-24-session-deletion",
+   "title": "独立于移除工作区的持久化会话删除",
+   "date": "2026-07-24",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-07-24-session-deletion.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "d2bee4f1f292",
+   "chars": 758
+  },
+  {
+   "doc_id": "D1",
+   "slug": "domain-kv-storage-and-workspace",
+   "id": "2026-07-24-domain-kv-storage-and-workspace",
+   "title": "领域 KV 存储与工作区身份",
+   "date": "2026-07-24",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-07-24-domain-kv-storage-and-workspace.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "d2438f22a719",
+   "chars": 1545
+  },
+  {
+   "doc_id": "D2",
+   "slug": "independent-session-forks",
+   "id": "2026-10-23-independent-session-forks",
+   "title": "普通 fork 不保留持久创建者关系",
+   "date": "2026-10-23",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-10-23-independent-session-forks.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "d57ba7fa38e3",
+   "chars": 1523
+  },
+  {
+   "doc_id": "D3",
+   "slug": "session-environment-profiles",
+   "id": "2026-12-07-session-environment-profiles",
+   "title": "会话跟随已保存环境，工作区按 id 分组",
+   "date": "2026-12-07",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-12-07-session-environment-profiles.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "9d982c86cf87",
+   "chars": 5367
+  },
+  {
+   "doc_id": "D4",
+   "slug": "storage-root-and-derived-medium-recovery",
+   "id": "2026-07-28-storage-root-and-derived-medium-recovery",
+   "title": "存储根目录落点与派生介质恢复",
+   "date": "2026-07-28",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-07-28-storage-root-and-derived-medium-recovery.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "935360a76ce5",
+   "chars": 4924
+  },
+  {
+   "doc_id": "D5",
+   "slug": "session-reader-compatibility-review",
+   "id": "2026-10-08-session-reader-compatibility-review",
+   "title": "Session 版本取决于读取器兼容性",
+   "date": "2026-10-08",
+   "category": "process",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/process/2026-10-08-session-reader-compatibility-review.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "f587e841c1e4",
+   "chars": 1758
+  },
+  {
+   "doc_id": "D6",
+   "slug": "interactive-side-sessions",
+   "id": "2026-07-08-interactive-side-sessions",
+   "title": "交互式侧会话与合并回写",
+   "date": "2026-07-08",
+   "category": "feature",
+   "lifecycle": "rejected",
+   "status": "r",
+   "path": ".agents/notes/rejected/feature/2026-07-08-interactive-side-sessions.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "3845ceb1a3bc",
+   "chars": 1998
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 23,
+  "verified": 23
+ }
+}

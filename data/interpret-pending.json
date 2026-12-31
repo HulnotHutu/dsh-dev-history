@@ -1,7 +1,3 @@
 {
- "pending": [
-  "2026-07-19-required-cancellation-through-tool-capability-seams",
-  "2026-07-24-session-deletion",
-  "2026-07-28-storage-root-and-derived-medium-recovery"
- ]
+ "pending": []
 }

@@ -1,0 +1,124 @@
+{
+ "noteId": "2026-07-19-required-cancellation-through-tool-capability-seams",
+ "slug": "required-cancellation-through-tool-capability-seams",
+ "date": "2026-07-19",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "工具可达能力 seam 中的必填取消",
+ "createdAt": "2026-12-31T01:34:10Z",
+ "why": "工具注册表已经把工具主体里的取消信号设为必填，但工具主体能调用到的异步能力接口仍允许省略信号。工具自身通过了类型检查，却可能在下一次同进程调用时丢掉取消，而 TypeScript 无法证明取消能到达有副作用的边界。",
+ "goal": "让所有能从工具主体到达、且在工具持有或等待期间执行的同进程异步能力操作都要求必填的取消信号（AbortSignal）；省略信号必须在 TypeScript 编译时报错。",
+ "idea": "以工具生命周期划出范围：只要求工具持有或等待的异步能力接收信号，同步查询与已交接的分离工作不纳入。信号写成位置参数或必填只读字段，由每个调用方持有或从必填上下文传递；派生截止时间须与上游保持关联。迁移按内聚的服务边界分能力族推进，不保留可选兼容重载。",
+ "steps": [
+  {
+   "label": "界定生命周期范围",
+   "text": "先按工具生命周期划出范围：所有权交接前的启动、前台执行、读写、提供方请求、等待，以及工具会等待的清理操作都须接收信号。同步查询和交接后的分离工作排除在外。"
+  },
+  {
+   "label": "清点可达调用链",
+   "text": "从每个仓库自带的工具主体出发，沿它等待的能力调用逐层清点。清点把每个工具映射到交接前可到达的异步能力操作，作为后续迁移的清单。"
+  },
+  {
+   "label": "判定分离工作交接",
+   "text": "对可能脱离工具生命周期的工作，明确交接提交点和新的所有者。提交前启动仍收调用方信号，之后别的工具等待它时须使用该次调用自己的信号。"
+  },
+  {
+   "label": "按能力族改接口",
+   "text": "按内聚的服务定义、提供方与消费方边界修改接口，把信号改成位置参数或必填只读字段。文件系统、Bash、Web、子智能体等能力族用独立拉取请求迁移，测试与生成的接口文档一并更新。"
+  },
+  {
+   "label": "移除可选兼容重载",
+   "text": "已迁移接口不保留可选信号的兼容重载，省略信号即编译失败。这样类型错误会把所有直接调用方列出来，供后续逐个改成显式传信号。"
+  },
+  {
+   "label": "调用方与边界传信号",
+   "text": "每个直接调用方提供自己持有的信号，或从自身必填的操作上下文继续传递。外部协议若允许省略取消，由所属边界先解析成必填的同进程信号，再调用已迁移接口。"
+  },
+  {
+   "label": "约束派生与实现",
+   "text": "能力可以派生子截止时间或取消作用域，但委托期间须与上游信号保持关联。实现不得伪造永不中止信号、使用环境式异步本地取消（把信号藏在运行上下文里），也不得重复做运行时类型校验。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "调用链可合法省略信号",
+   "reason": "把信号设为必填参数或必填只读字段后，TypeScript 会在每个调用点检查是否传入。任何一层省略都会编译失败，取消可达性由类型系统逐层保证，而不是靠外层回调里恰好有信号。"
+  },
+  {
+   "problem": "全仓强制会过度扩张",
+   "reason": "以工具生命周期界定范围，只覆盖工具持有或等待的操作，同步查询和已交接的分离工作不在其内。要求因此只落在真正可能随工具取消而中断的工作上，范围可以逐项核对。"
+  },
+  {
+   "problem": "隐式强制手段不可靠",
+   "reason": "环境式异步本地取消隐藏传递，所有权和分离交接难以审计，还可能绑定错误生命周期；lint 或回调检查只能看语法，识别不了所有权、派生信号和完全停稳。必填参数让编译器在每个调用点检查。"
+  },
+  {
+   "problem": "派生信号切断上游",
+   "reason": "派生截止时间或取消作用域被允许，但委托期间必须仍与上游信号关联。这样内层作用域既能收窄取消条件，又不会在调用方取消时切断通往下层能力的传播路径。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "必填参数扩散面大",
+   "text": "一个必填参数可能同时暴露大量直接调用方，接口改动会牵动多处调用。迁移只能按内聚能力族分批推进，并把类型检查失败当作完整的调用方清单。"
+  },
+  {
+   "title": "划分分离工作易错",
+   "text": "过早把启动操作排除在范围外，可能在发布提交前就让工作脱离控制；永久要求父信号，又可能让已完成的工具取消合法分离的工作。每次交接都需明确提交点与回滚行为。"
+  },
+  {
+   "title": "类型不保证协作停稳",
+   "text": "必填参数只证明信号存在，不保证实现会观察或转发它，仍需集成测试证明取消到达副作用边界并完全停稳。能力若在委托生命周期外保存借用的信号，还可能让工作绑定到过时调用方。"
+  }
+ ],
+ "context_link": "注册表边界上的协作式工具取消已让工具主体必填取消信号，并把工具可达能力的必填要求留给本提议；实现前下游接口保持不变。工具调用超时策略只发协作式截止，依赖工具与能力遵循信号并完全停稳，Web 工具已按此模式转发取消信号。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "required-cancellation-through-tool-capability-seams",
+   "id": "2026-07-19-required-cancellation-through-tool-capability-seams",
+   "title": "工具可达能力 seam 中的必填取消",
+   "date": "2026-07-19",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-07-19-required-cancellation-through-tool-capability-seams.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "8d05b5fcde36",
+   "chars": 2617
+  },
+  {
+   "doc_id": "D1",
+   "slug": "cooperative-tool-cancellation",
+   "id": "2026-07-19-cooperative-tool-cancellation",
+   "title": "注册表边界上的协作式工具取消",
+   "date": "2026-07-19",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-19-cooperative-tool-cancellation.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "516b736903fc",
+   "chars": 3765
+  },
+  {
+   "doc_id": "D2",
+   "slug": "tool-call-timeout-policy",
+   "id": "2026-07-07-tool-call-timeout-policy",
+   "title": "工具调用超时策略作为插件",
+   "date": "2026-07-07",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-07-07-tool-call-timeout-policy.md",
+   "relation": "二跳交叉引用（沿引用链扩展）",
+   "sha256": "f317ca870e03",
+   "chars": 6254
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 29,
+  "verified": 29
+ }
+}

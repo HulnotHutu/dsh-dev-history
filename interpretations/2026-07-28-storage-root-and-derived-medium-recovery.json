@@ -1,0 +1,166 @@
+{
+ "noteId": "2026-07-28-storage-root-and-derived-medium-recovery",
+ "slug": "storage-root-and-derived-medium-recovery",
+ "date": "2026-07-28",
+ "status": "r",
+ "category": "architecture",
+ "lifecycle": "proposed",
+ "title": "存储根目录落点与派生介质恢复",
+ "createdAt": "2026-12-31T01:31:33Z",
+ "why": "改动前，JSON 后端把存储根设成相对当前目录的 .storages。从不同目录启动会得到两份工作区注册表和缓存，跨会话冷列表大量落空。缓存文件被截断或版本不符时，打开失败会一路传到 CLI 启动，让整个组装拒绝启动。",
+ "goal": "从任意目录启动都读写同一份全局存储根下的 JSON 文件。派生缓存损坏时能自动重建并继续启动，权威的工作区记录遇到同样损坏仍然拒绝启动。",
+ "idea": "整体做法是把存储根统一到全局目录，并由后端在构造时固定解析结果，避免启动目录参与路径计算。介质层面则把“损坏后能否丢弃”交给域自己声明：域规格新增恢复选项，默认拒绝，只有声明重置的域命中封闭损坏清单时才删除介质重开。",
+ "steps": [
+  {
+   "label": "锚定全局存储根",
+   "text": "出厂 Web overlay（配置覆盖层）在 storage-json 那一行用 dshHomePath('storages') 锚定根。JSON 后端因此读写 $DSH_HOME/storages，与会话根共用同一套路径解析，目录名不再带点。"
+  },
+  {
+   "label": "构造时解析一次根",
+   "text": "JsonStorageBackend 在构造时对配置根解析一次。后续 process.cwd() 变化不会把同一个后端分到多个根下，出厂 overlay 给的绝对根因此始终一致。"
+  },
+  {
+   "label": "按域声明恢复方式",
+   "text": "DomainSpec 增加 recovery 选项，取值 reject 或 reset，默认是 reject。投影缓存域声明 reset，工作区保持默认，介质是否权威由域自己声明，而不是全局改行为。"
+  },
+  {
+   "label": "打开时判定损坏",
+   "text": "DomainFacility.open 只在域声明 reset 且打开恰以解析期损坏错误失败时进入恢复。三类错误是版本不匹配、介质格式损坏和记录不合法，其他失败不触发。"
+  },
+  {
+   "label": "删介质后空开重试",
+   "text": "触发恢复后先记一条警告，点名该域和被丢弃的介质。随后调用 KvFacet 新增的 destroy 原语整体删除该单元介质，再以空介质打开一次，让域从日志重建。"
+  },
+  {
+   "label": "重试只发一次",
+   "text": "重置只重试一次，第二次打开失败就原样向上传播。持续失败的介质不会在每次打开时被反复删除，影响范围限定为每次打开至多删除一次。"
+  },
+  {
+   "label": "非损坏失败保持报错",
+   "text": "后端缺失、分面不支持、重复打开以及各类 I/O 错误，无论域是否声明 reset 都继续报错。只有确定性损坏类错误才进入重置路径。"
+  }
+ ],
+ "why_it_works": [
+  {
+   "problem": "启动目录决定存储位置",
+   "reason": "根固定为全局 home 下的 storages，且后端在构造时把相对根解析成绝对路径。路径计算不再读运行中的当前目录，不同目录启动的进程打开同一份文件，跨会话列表才能命中上次缓存。"
+  },
+  {
+   "problem": "可重建缓存能卡死启动",
+   "reason": "域自己声明介质是派生的，facility 在打开失败时按封闭清单判断是否损坏。判定成立就删除整份介质再打开一次，而缓存内容本来可从会话日志重折叠，启动不必被可重建文件拒绝。"
+  },
+  {
+   "problem": "权威记录不能被顺手删掉",
+   "reason": "恢复选项默认是 reject，只有域所有者显式声明 reset 的域才进入删除重开路径。工作区保持默认，同样的损坏仍会让启动失败，自动重置不会波及权威用户数据。"
+  },
+  {
+   "problem": "重置反复触发成循环",
+   "reason": "重置只在三个确定性解析期错误上触发，ENOENT 视为空单元，I/O 错误直接传播。重试单发意味着介质持续失败时第二次失败原样抛出，不会每次打开都删一遍文件。"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "title": "旧缓存位置不做迁移",
+   "text": "根迁移改变了既有 checkout 的查找位置，旧的 <cwd>/.storages 文件既不被搬移也不被转换。部署要么重新派生工作区与投影缓存，要么手动挪两个 JSON 文件，这个代价因处于 pre-release 阶段而被接受。"
+  },
+  {
+   "title": "缓存恢复部分已失效",
+   "text": "投影缓存改成每会话一份文档后，全局缓存域已被移除。本决策为缓存准备的整介质重置不再适用，声明重置如今主要对单文档或权威介质的整介质损坏有效。"
+  },
+  {
+   "title": "误删健康文件的风险",
+   "text": "如果损坏分类判断失误，重置会把健康文件自动删掉。目前靠封闭的三类解析期错误清单排除 I/O 错误，并用单发重试限制删除次数，这个风险仍然存在。"
+  }
+ ],
+ "context_link": "前序「领域 KV 存储与工作区身份」把根目录解析和派生数据恢复留作待处理问题，本篇承接这两项缺口。后续「v4 中的 IM 存储 unit 身份」引用这里新增的 reset 与 destroy 原语，认为绕过后端删文件会破坏存储抽象。",
+ "sources": [
+  {
+   "doc_id": "D0",
+   "slug": "storage-root-and-derived-medium-recovery",
+   "id": "2026-07-28-storage-root-and-derived-medium-recovery",
+   "title": "存储根目录落点与派生介质恢复",
+   "date": "2026-07-28",
+   "category": "architecture",
+   "lifecycle": "proposed",
+   "status": "r",
+   "path": ".agents/notes/proposed/architecture/2026-07-28-storage-root-and-derived-medium-recovery.md",
+   "relation": "本次解读的目标笔记",
+   "sha256": "935360a76ce5",
+   "chars": 4924
+  },
+  {
+   "doc_id": "D1",
+   "slug": "projection-cache-per-session-files",
+   "id": "2026-08-19-projection-cache-per-session-files",
+   "title": "投影缓存改为每会话文件",
+   "date": "2026-08-19",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-08-19-projection-cache-per-session-files.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "6a84516f0f94",
+   "chars": 2370
+  },
+  {
+   "doc_id": "D2",
+   "slug": "domain-kv-storage-and-workspace",
+   "id": "2026-07-24-domain-kv-storage-and-workspace",
+   "title": "领域 KV 存储与工作区身份",
+   "date": "2026-07-24",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-07-24-domain-kv-storage-and-workspace.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "d2438f22a719",
+   "chars": 1545
+  },
+  {
+   "doc_id": "D3",
+   "slug": "session-projection-and-command-log",
+   "id": "2026-07-27-session-projection-and-command-log",
+   "title": "会话投影与命令生命周期日志",
+   "date": "2026-07-27",
+   "category": "architecture",
+   "lifecycle": "implemented",
+   "status": "i",
+   "path": ".agents/notes/implemented/architecture/2026-07-27-session-projection-and-command-log.md",
+   "relation": "本篇直接引用的前序笔记",
+   "sha256": "b07bd5f6ff53",
+   "chars": 1350
+  },
+  {
+   "doc_id": "D4",
+   "slug": "im-storage-unit-identity",
+   "id": "2026-10-25-im-storage-unit-identity",
+   "title": "v4 中的 IM 存储 unit 身份",
+   "date": "2026-10-25",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-10-25-im-storage-unit-identity.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "f5e4451bfa91",
+   "chars": 1906
+  },
+  {
+   "doc_id": "D5",
+   "slug": "projcache-cross-version-read-compat",
+   "id": "2026-09-02-projcache-cross-version-read-compat",
+   "title": "投影缓存前代恢复与 Session 格式绑定（session_projcache v3-v6 → v7）",
+   "date": "2026-09-02",
+   "category": "architecture",
+   "lifecycle": "archived",
+   "status": "a",
+   "path": ".agents/notes/archived/architecture/2026-09-02-projcache-cross-version-read-compat.md",
+   "relation": "引用本篇的后续笔记",
+   "sha256": "a1c7431d6285",
+   "chars": 6158
+  }
+ ],
+ "evidence_stats": {
+  "extracted": 29,
+  "verified": 29
+ }
+}
