@@ -7485,9 +7485,9 @@
    "path": ".agents/notes/archived/architecture/2026-10-29-web-provider-selection.md",
    "zhPath": ".agents/notes/archived/architecture/2026-10-29-web-provider-selection.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 3,
+   "inDegree": 4,
    "outDegree": 3,
-   "degree": 4
+   "degree": 5
   },
   {
    "id": "2026-10-31-native-office-tool",
@@ -29582,6 +29582,27 @@
    "degree": 3
   },
   {
+   "id": "2026-12-03-permanent-session-deletion",
+   "label": "永久删除会话",
+   "enTitle": "Permanent Session deletion",
+   "kind": "note",
+   "cluster": "feature",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "feature"
+   ],
+   "created": "2026-12-03",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/feature/2026-12-03-permanent-session-deletion.md",
+   "zhPath": ".agents/notes/implemented/feature/2026-12-03-permanent-session-deletion.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 0,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
    "id": "2026-12-15-blocking-question-deadlines",
    "label": "阻塞问题的超时",
    "enTitle": "Blocking question deadlines",
@@ -29666,6 +29687,27 @@
    "degree": 0
   },
   {
+   "id": "2026-12-26-search-api-default-and-web-search-image-search",
+   "label": "DeepSeek Search API 作为默认搜索提供方，以及通过 `web_search` 搜索图片",
+   "enTitle": "DeepSeek Search API as the default search provider, and image search through `web_search`",
+   "kind": "note",
+   "cluster": "feature",
+   "category": "feature",
+   "lifecycle": "implemented",
+   "tags": [
+    "implemented",
+    "feature"
+   ],
+   "created": "2026-12-26",
+   "archivedDate": null,
+   "path": ".agents/notes/implemented/feature/2026-12-26-search-api-default-and-web-search-image-search.md",
+   "zhPath": ".agents/notes/implemented/feature/2026-12-26-search-api-default-and-web-search-image-search.zh.md",
+   "excerpt": "Status: implemented",
+   "inDegree": 0,
+   "outDegree": 1,
+   "degree": 1
+  },
+  {
    "id": "2026-07-26-ci-failover-runbook",
    "label": "CI 故障切换手册 — 托管池 → 自有池",
    "enTitle": "CI failover runbook — hosted pools → in-house pool",
@@ -29682,9 +29724,9 @@
    "path": ".agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md",
    "zhPath": ".agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md",
    "excerpt": "Status: implemented",
-   "inDegree": 0,
+   "inDegree": 1,
    "outDegree": 1,
-   "degree": 1
+   "degree": 2
   },
   {
    "id": "2026-07-26-dependencies-over-hand-rolling",
@@ -29872,8 +29914,8 @@
    "zhPath": ".agents/notes/implemented/process/2026-12-02-pr-ci-job-concurrency.zh.md",
    "excerpt": "Status: implemented",
    "inDegree": 1,
-   "outDegree": 2,
-   "degree": 2
+   "outDegree": 3,
+   "degree": 3
   },
   {
    "id": "2026-12-13-reviewed-archive-deletions",
@@ -30651,27 +30693,6 @@
    "inDegree": 1,
    "outDegree": 3,
    "degree": 3
-  },
-  {
-   "id": "2026-12-03-permanent-session-deletion",
-   "label": "永久删除会话",
-   "enTitle": "Permanent Session deletion",
-   "kind": "note",
-   "cluster": "feature",
-   "category": "feature",
-   "lifecycle": "proposed",
-   "tags": [
-    "proposed",
-    "feature"
-   ],
-   "created": "2026-12-03",
-   "archivedDate": null,
-   "path": ".agents/notes/proposed/feature/2026-12-03-permanent-session-deletion.md",
-   "zhPath": ".agents/notes/proposed/feature/2026-12-03-permanent-session-deletion.zh.md",
-   "excerpt": "Status: proposed",
-   "inDegree": 0,
-   "outDegree": 1,
-   "degree": 1
   },
   {
    "id": "2026-06-11-supply-chain-and-vendor-drift",
@@ -48860,6 +48881,15 @@
    ]
   },
   {
+   "source": "2026-12-03-permanent-session-deletion",
+   "target": "2026-07-27-workspace-registration-deletion",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Problem"
+   ]
+  },
+  {
    "source": "2026-12-16-ptc-escalation-inheritance",
    "target": "2026-06-15-ptc",
    "kind": "cites",
@@ -48876,6 +48906,15 @@
    "count": 1,
    "sections": [
     "Consequences"
+   ]
+  },
+  {
+   "source": "2026-12-26-search-api-default-and-web-search-image-search",
+   "target": "2026-10-29-web-provider-selection",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Problem"
    ]
   },
   {
@@ -49042,6 +49081,15 @@
     "Alternatives considered",
     "Decision",
     "Problem"
+   ]
+  },
+  {
+   "source": "2026-12-02-pr-ci-job-concurrency",
+   "target": "2026-07-26-ci-failover-runbook",
+   "kind": "cites",
+   "count": 1,
+   "sections": [
+    "Decision"
    ]
   },
   {
@@ -49598,15 +49646,6 @@
    ]
   },
   {
-   "source": "2026-12-03-permanent-session-deletion",
-   "target": "2026-07-27-workspace-registration-deletion",
-   "kind": "cites",
-   "count": 1,
-   "sections": [
-    "Problem"
-   ]
-  },
-  {
    "source": "2026-06-11-supply-chain-and-vendor-drift",
    "target": "2026-06-11-vendor-cordis-as-source",
    "kind": "cites",
@@ -49968,41 +50007,41 @@
   }
  ],
  "meta": {
-  "generatedAt": "2026-12-30T01:46:22Z",
+  "generatedAt": "2027-01-02T01:49:22Z",
   "sourceDir": ".agents/notes",
   "scope": "cp 自 dsh 的全部带日期决策笔记原件（4 个生命周期 × 6 个类别，排除 AGENTS/README 与 .zh.md 副本）",
   "direction": "有向边 source -> target 表示 source 正文引用了 target（引用方向：引用者 -> 被引用文档；发展承接方向为反向 target -> source）",
   "idRule": "节点 id = 文件名主体 yyyy-mm-dd-topic；链接按相对文件路径精确解析",
   "counts": {
-   "nodes": 1488,
-   "edges": 2046,
+   "nodes": 1489,
+   "edges": 2048,
    "clusters": 6,
    "byLifecycle": {
     "archived": 1314,
-    "implemented": 119,
-    "proposed": 45,
+    "implemented": 121,
+    "proposed": 44,
     "rejected": 10
    },
    "byCategory": {
     "architecture": 513,
     "bug-fix": 201,
-    "feature": 401,
+    "feature": 402,
     "process": 178,
     "simplification": 129,
     "testing": 66
    }
   },
   "linkStats": {
-   "totalLinks": 6665,
+   "totalLinks": 6670,
    "externalLinks": 100,
    "anchorLinks": 31,
-   "langSwitchLinks": 1488,
+   "langSwitchLinks": 1489,
    "nonMdLinks": 1200,
    "selfLinks": 0,
-   "noteLinkOccurrences": 2391,
+   "noteLinkOccurrences": 2393,
    "danglingNoteLinks": 316,
-   "fileLinks": 1139,
-   "totalAccounted": 6665
+   "fileLinks": 1141,
+   "totalAccounted": 6670
   },
   "danglingNoteTargetsTop": {
    "2026-09-10-desktop-web-wrapper.md": 15,
